@@ -1,0 +1,25 @@
+{
+    "job": "podcasts.process",
+    "class": "ProcessPodcast",
+    "description": "Transcode an uploaded podcast episode and publish it.",
+    "consumer": "go",
+    "queue": "go",
+    "options": {
+        "tries": 3,
+        "backoff": [5, 30],
+        "timeout": 120
+    },
+    "data": {
+        "type": "object",
+        "required": ["podcast_id", "language", "priority", "tags", "requested_by", "source"],
+        "properties": {
+            "podcast_id": { "type": "integer", "description": "The podcast to process." },
+            "language": { "$ref": "#/types/Language" },
+            "priority": { "type": "string", "enum": ["low", "normal", "high"] },
+            "tags": { "type": "array", "items": { "type": "string" } },
+            "requested_by": { "$ref": "#/types/Requester" },
+            "requested_at": { "type": "string", "format": "date-time" },
+            "source": { "type": "string", "description": "The app that dispatched the job." }
+        }
+    }
+}

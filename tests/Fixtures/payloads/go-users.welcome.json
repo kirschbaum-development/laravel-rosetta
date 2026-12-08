@@ -1,0 +1,1 @@
+{"version":1,"id":"01a240f6-d457-7606-97f3-5d06869afd6b","job":"users.welcome","data":{"user_id":1001,"email":"new.user@example.com","name":"José Silva","locale":"es","marketing_opt_in":false,"referrer":"https://example.com/?ref=café","signed_up_at":"2026-12-03T23:59:59Z","source":"go"},"dispatched_at":1796386247}

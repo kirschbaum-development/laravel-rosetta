@@ -1,0 +1,39 @@
+{
+    "job": "invoices.generate",
+    "class": "GenerateInvoice",
+    "description": "Render an invoice PDF and email it to the customer.",
+    "consumer": "rust",
+    "queue": "rust",
+    "options": {
+        "tries": 5,
+        "backoff": [10, 60, 300],
+        "timeout": 60
+    },
+    "data": {
+        "type": "object",
+        "required": ["invoice_id", "currency", "line_items", "due_at", "send_copy", "issued_by", "source"],
+        "properties": {
+            "invoice_id": { "type": "integer" },
+            "currency": { "type": "string", "description": "ISO 4217 code, such as USD." },
+            "line_items": {
+                "type": "array",
+                "items": {
+                    "title": "LineItem",
+                    "type": "object",
+                    "required": ["description", "quantity", "unit_price_cents"],
+                    "properties": {
+                        "description": { "type": "string" },
+                        "quantity": { "type": "integer" },
+                        "unit_price_cents": { "type": "integer" },
+                        "discount_rate": { "type": "number", "description": "Between 0 and 1." }
+                    }
+                }
+            },
+            "due_at": { "type": "string", "format": "date-time" },
+            "send_copy": { "type": "boolean" },
+            "issued_by": { "$ref": "#/types/Requester" },
+            "notes": { "type": "string" },
+            "source": { "type": "string", "description": "The app that dispatched the job." }
+        }
+    }
+}

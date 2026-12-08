@@ -1,0 +1,1 @@
+{"version":1,"id":"01a240f6-d5c8-7000-b97f-5a4737fd06c0","job":"podcasts.process","data":{"podcast_id":42,"language":"pt-BR","priority":"high","tags":["interview","tech"],"requested_by":{"id":7,"name":"Ada Lovelace","email":"ada@example.com"},"requested_at":"2026-12-04T10:30:00.123456Z","source":"php"},"dispatched_at":1796386248}

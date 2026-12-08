@@ -1,0 +1,78 @@
+#!/usr/bin/env php
+<?php
+
+/*
+ * Generate (or check) portable job types without booting a Laravel app:
+ *
+ *   vendor/bin/rosetta generate [--config=rosetta.json]
+ *   vendor/bin/rosetta check    [--config=rosetta.json]
+ */
+
+use Rosetta\Codegen\CodeGenerator;
+use Rosetta\Codegen\Exceptions\ContractException;
+use Rosetta\Codegen\RosettaConfig;
+
+$autoloaders = [
+    $GLOBALS['_composer_autoload_path'] ?? null,
+    __DIR__.'/../vendor/autoload.php',
+    __DIR__.'/../../../autoload.php',
+];
+
+foreach (array_filter($autoloaders) as $autoloader) {
+    if (is_file($autoloader)) {
+        require $autoloader;
+        break;
+    }
+}
+
+$command = $argv[1] ?? 'help';
+$config = null;
+
+foreach (array_slice($argv, 2) as $argument) {
+    if (str_starts_with($argument, '--config=')) {
+        $config = substr($argument, strlen('--config='));
+    }
+}
+
+if (! in_array($command, ['generate', 'check'], true)) {
+    fwrite(STDERR, "Usage: rosetta generate|check [--config=rosetta.json]\n");
+    exit(2);
+}
+
+$config ??= RosettaConfig::find(getcwd());
+
+if ($config === null) {
+    fwrite(STDERR, "No rosetta.json found in this directory or any parent. Pass --config=path/to/rosetta.json.\n");
+    exit(1);
+}
+
+try {
+    $generator = CodeGenerator::fromFile($config);
+
+    if ($command === 'check') {
+        $problems = $generator->check();
+
+        foreach ($problems as $problem) {
+            fwrite(STDERR, "  ✗ {$problem}\n");
+        }
+
+        echo $problems === [] ? "Generated code is up to date with the contracts.\n" : "Run `rosetta generate` and commit the result.\n";
+        exit($problems === [] ? 0 : 1);
+    }
+
+    $report = $generator->write();
+
+    foreach (['written' => 'generated', 'scaffolded' => 'created stub', 'deleted' => 'deleted stale'] as $key => $label) {
+        foreach ($report[$key] as $path) {
+            echo "  {$label}  {$path}\n";
+        }
+    }
+
+    printf(
+        "%d generated, %d unchanged, %d handler stubs created, %d stale removed.\n",
+        count($report['written']), count($report['unchanged']), count($report['scaffolded']), count($report['deleted']),
+    );
+} catch (ContractException $e) {
+    fwrite(STDERR, $e->getMessage()."\n");
+    exit(1);
+}

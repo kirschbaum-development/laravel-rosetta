@@ -1,0 +1,6 @@
+{
+    "name": "Language",
+    "description": "A language the product is available in.",
+    "type": "string",
+    "enum": ["en", "pt-BR", "es"]
+}

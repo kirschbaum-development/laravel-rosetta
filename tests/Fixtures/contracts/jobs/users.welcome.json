@@ -1,0 +1,26 @@
+{
+    "job": "users.welcome",
+    "class": "SendWelcomeEmail",
+    "description": "Send the welcome email to a user who just signed up.",
+    "consumer": "php",
+    "queue": "php",
+    "options": {
+        "tries": 3,
+        "backoff": [5],
+        "timeout": 30
+    },
+    "data": {
+        "type": "object",
+        "required": ["user_id", "email", "name", "locale", "marketing_opt_in", "signed_up_at", "source"],
+        "properties": {
+            "user_id": { "type": "integer" },
+            "email": { "type": "string", "format": "email" },
+            "name": { "type": "string" },
+            "locale": { "$ref": "#/types/Language" },
+            "marketing_opt_in": { "type": "boolean" },
+            "referrer": { "type": "string" },
+            "signed_up_at": { "type": "string", "format": "date-time" },
+            "source": { "type": "string", "description": "The app that dispatched the job." }
+        }
+    }
+}

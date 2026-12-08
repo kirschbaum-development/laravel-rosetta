@@ -1,0 +1,35 @@
+<?php
+
+use Illuminate\Database\Migrations\Migration;
+use Illuminate\Database\Schema\Blueprint;
+use Illuminate\Support\Facades\Schema;
+
+/**
+ * The portable queue table, with the exact columns Laravel Go and Laravel
+ * Rust create with queue.CreateTables / queue::tables!(): UTC timestamps with
+ * microseconds, where Laravel PHP's own jobs table uses integer columns.
+ */
+return new class extends Migration
+{
+    protected $connection = {{ connection }};
+
+    public function up(): void
+    {
+        Schema::connection($this->connection)->create('{{ table }}', function (Blueprint $table) {
+            $table->id();
+            $table->string('queue');
+            $table->longText('payload');
+            $table->integer('attempts')->default(0);
+            $table->dateTime('reserved_at', 6)->nullable();
+            $table->dateTime('available_at', 6);
+            $table->dateTime('created_at', 6);
+
+            $table->index(['queue', 'id']);
+        });
+    }
+
+    public function down(): void
+    {
+        Schema::connection($this->connection)->dropIfExists('{{ table }}');
+    }
+};

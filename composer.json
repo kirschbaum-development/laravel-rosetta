@@ -1,0 +1,49 @@
+{
+    "name": "rosetta/laravel",
+    "description": "Portable, typed queue jobs shared between Laravel PHP, Laravel Go, and Laravel Rust.",
+    "type": "library",
+    "license": "MIT",
+    "keywords": ["laravel", "queue", "go", "rust", "interop", "codegen"],
+    "require": {
+        "php": "^8.3",
+        "ext-json": "*",
+        "illuminate/console": "^12.0|^13.0",
+        "illuminate/contracts": "^12.0|^13.0",
+        "illuminate/database": "^12.0|^13.0",
+        "illuminate/queue": "^12.0|^13.0",
+        "illuminate/redis": "^12.0|^13.0",
+        "illuminate/support": "^12.0|^13.0",
+        "nesbot/carbon": "^3.0"
+    },
+    "require-dev": {
+        "orchestra/testbench": "^10.0|^11.0",
+        "phpunit/phpunit": "^11.0|^12.0"
+    },
+    "autoload": {
+        "psr-4": {
+            "Rosetta\\": "src/"
+        }
+    },
+    "autoload-dev": {
+        "psr-4": {
+            "Rosetta\\Tests\\": "tests/"
+        }
+    },
+    "bin": ["bin/rosetta"],
+    "extra": {
+        "laravel": {
+            "providers": ["Rosetta\\RosettaServiceProvider"],
+            "aliases": {
+                "Rosetta": "Rosetta\\Facades\\Rosetta"
+            }
+        }
+    },
+    "scripts": {
+        "test": "phpunit"
+    },
+    "minimum-stability": "dev",
+    "prefer-stable": true,
+    "config": {
+        "sort-packages": true
+    }
+}
