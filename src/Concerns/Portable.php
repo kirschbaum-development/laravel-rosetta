@@ -11,7 +11,7 @@ use Rosetta\Support\PayloadMapper;
  *
  *   final class FindDuplicateContacts implements PortableJob
  *   {
- *       use Dispatchable, Portable;
+ *       use Portable;
  *
  *       public const QUEUE = 'go';
  *
@@ -22,9 +22,12 @@ use Rosetta\Support\PayloadMapper;
  *   ("find-duplicate-contacts"). Set NAME if the class may be renamed.
  * - toPayload() / fromPayload(): one snake_case key per constructor parameter,
  *   cast and checked by the parameter's type.
+ * - dispatch(): from Dispatchable, so `use Portable` is all a job needs.
  */
 trait Portable
 {
+    use Dispatchable;
+
     public static function jobName(): string
     {
         return defined(static::class.'::NAME')

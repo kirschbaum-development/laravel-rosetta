@@ -127,6 +127,19 @@ final class PayloadMapper
     }
 
     /**
+     * The class's wire fields: one per constructor parameter, with its JSON key
+     * and its type (int, float, string, bool, array, a class name, or null for
+     * mixed). rosetta:port uses it to write the Go or Rust side.
+     *
+     * @param  class-string  $class
+     * @return list<array{name: string, key: string, type: ?string, nullable: bool, optional: bool, default: mixed}>
+     */
+    public static function describe(string $class): array
+    {
+        return self::fields($class);
+    }
+
+    /**
      * @param  class-string  $class
      * @return list<array{name: string, key: string, type: ?string, nullable: bool, optional: bool, default: mixed}>
      */

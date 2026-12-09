@@ -1,0 +1,141 @@
+<?php
+
+namespace Rosetta\Tests;
+
+use Illuminate\Support\Facades\File;
+use Illuminate\Support\Facades\Schema;
+use Rosetta\Tests\Fixtures\Handlers\ProcessThingHandler;
+use Rosetta\Tests\Fixtures\Jobs\ScoreContact;
+
+class PortCommandTest extends TestCase
+{
+    private string $dir;
+
+    protected function setUp(): void
+    {
+        parent::setUp();
+
+        $this->app->useAppPath(__DIR__.'/Fixtures');
+        $this->dir = sys_get_temp_dir().'/rosetta-port-'.bin2hex(random_bytes(4));
+
+        File::ensureDirectoryExists("{$this->dir}/go/jobs");
+        File::put("{$this->dir}/go/go.mod", "module app\n\nrequire go.laravel.com v0.2.0\n");
+        File::put("{$this->dir}/go/jobs/jobs.go", "package jobs\n\n// All lists every job.\nvar All = []any{}\n");
+        File::put("{$this->dir}/go/.env", "REDIS_QUEUE=go\n");
+        File::put("{$this->dir}/go/AGENTS.md", "# Conventions\n");
+
+        File::ensureDirectoryExists("{$this->dir}/rust/src/jobs");
+        File::put("{$this->dir}/rust/Cargo.toml", "[dependencies]\nlaravel-rust = { version = \"0.2\", features = [\"redis\"] }\n");
+        File::put("{$this->dir}/rust/src/jobs/mod.rs", "// Queued jobs.\n");
+
+        Schema::connection('testing')->create('people', function ($table) {
+            $table->id();
+            $table->string('name');
+        });
+        Schema::connection('testing')->create('scores', function ($table) {
+            $table->foreignId('person_id');
+            $table->float('score')->nullable();
+        });
+    }
+
+    protected function tearDown(): void
+    {
+        File::deleteDirectory($this->dir);
+        File::deleteDirectory($this->app->storagePath('rosetta'));
+
+        parent::tearDown();
+    }
+
+    public function test_it_writes_the_go_job_and_registers_it(): void
+    {
+        $this->artisan('rosetta:port', ['job' => ScoreContact::class, 'app' => "{$this->dir}/go"])->assertSuccessful();
+
+        $stub = File::get("{$this->dir}/go/jobs/score_contact.go");
+        $this->assertMatchesRegularExpression('/ContactID\s+int64\s+`json:"contact_id"`/', $stub);
+        $this->assertMatchesRegularExpression('/Channel\s+string\s+`json:"channel"`\s+\/\/ one of "email", "phone"/', $stub);
+        $this->assertMatchesRegularExpression('/Address\s+\*Address\s+`json:"address"`/', $stub);
+        $this->assertMatchesRegularExpression('/Weight\s+float64\s+`json:"weight"`\s+\/\/ PHP default: 1.5/', $stub);
+        $this->assertStringContainsString('func (ScoreContact) JobName() string { return "score-contact" }', $stub);
+        $this->assertStringContainsString('return errors.New("ScoreContact: not ported yet")', $stub);
+        $this->assertMatchesRegularExpression('/type Address struct \{\s+City\s+string\s+`json:"city"`\s+PostalCode\s+\*string\s+`json:"postal_code"`/', $stub);
+
+        $this->assertSame("package jobs\n\n// All lists every job.\nvar All = []any{\n\tScoreContact{},\n}\n", File::get("{$this->dir}/go/jobs/jobs.go"));
+    }
+
+    public function test_the_prompt_has_the_job_its_code_and_its_tables(): void
+    {
+        $this->artisan('rosetta:port', ['job' => ScoreContact::class, 'app' => "{$this->dir}/go"])->assertSuccessful();
+
+        $prompt = File::get($this->app->storagePath('rosetta/port-score-contact-go.md'));
+
+        $this->assertStringContainsString('# Port the `score-contact` job from PHP to Go', $prompt);
+        $this->assertStringContainsString('The Go app\'s worker reads it (`REDIS_QUEUE=go`', $prompt);
+        $this->assertStringContainsString('"contact_id": 42', $prompt);
+        $this->assertStringContainsString('"weight": 1.5', $prompt);
+        $this->assertStringContainsString('AGENTS.md` first', $prompt);
+        $this->assertStringContainsString('**Port `failed()`** into a `Failed(ctx context.Context, err error)` method', $prompt);
+        $this->assertStringContainsString('**Remove the PHP job\'s `handle()` and `failed()`**', $prompt);
+
+        // The job, the classes it uses (one found without an import), not vendor code.
+        foreach (['Jobs/ScoreContact.php', 'Support/Scorer.php', 'Support/Weights.php', 'Data/Channel.php', 'Data/Address.php'] as $file) {
+            $this->assertStringContainsString($file.'`', $prompt);
+        }
+        $this->assertStringNotContainsString('Illuminate', substr($prompt, 0, strpos($prompt, '## The PHP code')));
+
+        // The tables, with columns read from the database.
+        $this->assertStringContainsString('### `people`', $prompt);
+        $this->assertStringContainsString('| `name` | varchar | no |', $prompt);
+        $this->assertStringContainsString('### `scores`', $prompt);
+        $this->assertStringContainsString('The job uses the PHP app\'s `testing` connection: sqlite, database `:memory:`.', $prompt);
+    }
+
+    public function test_it_writes_the_rust_job_and_its_module(): void
+    {
+        $this->artisan('rosetta:port', ['job' => ScoreContact::class, 'app' => "{$this->dir}/rust"])->assertSuccessful();
+
+        $stub = File::get("{$this->dir}/rust/src/jobs/score_contact.rs");
+        $this->assertStringContainsString("#[derive(Debug, Clone, Queueable)]\npub struct ScoreContact {", $stub);
+        $this->assertStringContainsString('    pub contact_id: i64,', $stub);
+        $this->assertStringContainsString('    pub address: Option<Address>,', $stub);
+        $this->assertStringContainsString('#[job(name = "score-contact")]', $stub);
+        $this->assertStringContainsString('#[derive(Debug, Clone, PartialEq, serde::Serialize, serde::Deserialize)]'."\npub struct Address {", $stub);
+        $this->assertSame("// Queued jobs.\n\npub mod score_contact;\n", File::get("{$this->dir}/rust/src/jobs/mod.rs"));
+
+        $prompt = File::get($this->app->storagePath('rosetta/port-score-contact-rust.md'));
+        $this->assertStringContainsString('`async fn failed(self, error: &laravel::Error)`', $prompt);
+        $this->assertStringContainsString('Check that the Rust app\'s worker reads the `go` queue', $prompt);
+    }
+
+    public function test_running_it_again_keeps_the_ported_code(): void
+    {
+        $this->artisan('rosetta:port', ['job' => ScoreContact::class, 'app' => "{$this->dir}/go"])->assertSuccessful();
+        File::put("{$this->dir}/go/jobs/score_contact.go", '// ported');
+
+        $this->artisan('rosetta:port', ['job' => ScoreContact::class, 'app' => "{$this->dir}/go"])
+            ->expectsOutputToContain('exists; --force overwrites it')
+            ->assertSuccessful();
+
+        $this->assertSame('// ported', File::get("{$this->dir}/go/jobs/score_contact.go"));
+        $this->assertSame(1, substr_count(File::get("{$this->dir}/go/jobs/jobs.go"), 'ScoreContact{}'));
+    }
+
+    public function test_it_warns_when_the_worker_reads_another_queue(): void
+    {
+        File::put("{$this->dir}/go/.env", "REDIS_QUEUE=default\n");
+
+        $this->artisan('rosetta:port', ['job' => ScoreContact::class, 'app' => "{$this->dir}/go"])
+            ->expectsOutputToContain('The Go worker reads the "default" queue (REDIS_QUEUE), but the job goes to "go".')
+            ->assertSuccessful();
+    }
+
+    public function test_it_refuses_jobs_that_are_not_portable_and_apps_it_does_not_know(): void
+    {
+        $this->artisan('rosetta:port', ['job' => ProcessThingHandler::class, 'app' => "{$this->dir}/go"])
+            ->expectsOutputToContain('isn\'t a portable job yet')
+            ->assertFailed();
+
+        $this->artisan('rosetta:port', ['job' => ScoreContact::class, 'app' => $this->dir])
+            ->expectsOutputToContain('isn\'t a Laravel Go app')
+            ->assertFailed();
+    }
+}

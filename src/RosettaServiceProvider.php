@@ -7,6 +7,7 @@ use Illuminate\Queue\QueueManager;
 use Illuminate\Support\ServiceProvider;
 use Rosetta\Console\GenerateCommand;
 use Rosetta\Console\ListCommand;
+use Rosetta\Console\PortCommand;
 use Rosetta\Console\TableCommand;
 use Rosetta\Queue\Connectors\DatabaseRosettaConnector;
 use Rosetta\Queue\Connectors\RedisRosettaConnector;
@@ -96,6 +97,7 @@ class RosettaServiceProvider extends ServiceProvider
             $this->commands([
                 GenerateCommand::class,
                 ListCommand::class,
+                PortCommand::class,
                 TableCommand::class,
             ]);
         }

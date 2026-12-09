@@ -82,19 +82,20 @@ php artisan queue:work rosetta-database
 You don't need a contract or code generation to move one job. Implement `PortableJob` and use the `Portable` trait. It derives everything else from the class:
 
 ```php
-use Rosetta\Concerns\Dispatchable;
 use Rosetta\Concerns\Portable;
 use Rosetta\Contracts\PortableJob;
 
 final class FindDuplicateContacts implements PortableJob
 {
-    use Dispatchable, Portable;
+    use Portable;     // instead of Laravel's Queueable
 
     public function __construct(public int $runId, public float $threshold = 0.93) {}
 }
 
 FindDuplicateContacts::dispatch(runId: $run->id);
 ```
+
+`Portable` includes Rosetta's `Dispatchable`, so remove Laravel's `Queueable` (or `Dispatchable`) trait: both define `dispatch()`.
 
 That's enough when a single Go or Rust app runs your portable jobs: the job goes to the `default` queue, which Laravel Go and Laravel Rust workers read unless `REDIS_QUEUE` says otherwise. Two optional constants:
 
@@ -129,6 +130,32 @@ func (j FindDuplicateContacts) Handle(ctx context.Context) error { /* … */ }
 ```
 
 Without a contract you keep the job name and the field names (and the queue, if you set one) in sync by hand. Once several jobs are shared between apps, contracts generate both sides from one file and let CI catch drift.
+
+### Move the logic with `rosetta:port`
+
+Once the PHP class is portable, `rosetta:port` starts the move to a Go or Rust app:
+
+```bash
+php artisan rosetta:port FindDuplicateContacts ../go     # or ../rust
+```
+
+It does three things:
+
+1. **Writes the job's file in the target app:** the struct, with the job name and field names the PHP class uses, and a handler that fails with "not ported yet". That's the part that must match exactly, so it's derived from the PHP class rather than left to an agent. The command never overwrites an existing file without `--force`.
+2. **Registers it:** in `jobs.All` (Go) or the `jobs` module (Rust).
+3. **Writes a prompt for your coding agent** to port the logic, in `storage/rosetta/port-{job}-{go|rust}.md`. The prompt has:
+   - the job's payload and queue, and whether the target's worker reads that queue
+   - the PHP code the job uses: the job class and the app classes it references, followed a few levels deep
+   - the database connection and the tables the code touches, with their columns read from the database
+   - the target app's conventions: its `AGENTS.md`, and how to port `failed()`
+   - rules for a faithful port: the same steps and algorithm, no added concurrency, and the PHP behaviors that differ in Go or Rust
+   - instructions to remove `handle()` and `failed()` from the PHP job once the logic is ported
+
+Run the prompt with your agent from the repository's root, as the command suggests:
+
+```bash
+claude "$(cat apps/php/storage/rosetta/port-find-duplicate-contacts-go.md)"
+```
 
 ## Contracts
 

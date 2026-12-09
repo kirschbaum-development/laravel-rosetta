@@ -1,0 +1,186 @@
+<?php
+
+namespace Rosetta\Console;
+
+use Illuminate\Console\Command;
+use InvalidArgumentException;
+use Rosetta\Contracts\PortableJob;
+use Rosetta\Porting\JobSource;
+use Rosetta\Porting\PortPrompt;
+use Rosetta\Porting\TargetApp;
+
+class PortCommand extends Command
+{
+    protected $signature = 'rosetta:port
+        {job : The portable job class, such as FindDuplicateContacts or App\\Jobs\\FindDuplicateContacts}
+        {app : The path to the Laravel Go or Laravel Rust app that will run it, such as ../go}
+        {--force : Overwrite the job\'s file in that app if it already exists}';
+
+    protected $description = 'Start moving a portable job to a Laravel Go or Rust app: write its struct there, and a prompt for your coding agent to port the logic';
+
+    public function handle(): int
+    {
+        $class = $this->resolveClass((string) $this->argument('job'));
+
+        if ($class === null) {
+            $this->components->error("There's no job class [{$this->argument('job')}].");
+
+            return self::FAILURE;
+        }
+
+        if (! is_subclass_of($class, PortableJob::class)) {
+            $this->components->error("{$class} isn't a portable job yet. Implement PortableJob first:");
+            $this->line(<<<'PHP'
+                  class FindDuplicateContacts implements PortableJob
+                  {
+                      use Portable;
+
+                      public const QUEUE = 'go';   // optional: the queue the Go or Rust worker reads
+                PHP);
+
+            return self::FAILURE;
+        }
+
+        try {
+            $app = TargetApp::at($this->resolvePath((string) $this->argument('app')));
+        } catch (InvalidArgumentException $e) {
+            $this->components->error($e->getMessage());
+
+            return self::FAILURE;
+        }
+
+        $job = JobSource::read($class, $this->laravel->path());
+        $root = $this->root($this->laravel->basePath(), $app->path);
+        $relative = fn (string $path) => $root !== '/' && str_starts_with($path, $root.'/') ? substr($path, strlen($root) + 1) : $path;
+
+        $this->newLine();
+        $this->components->twoColumnDetail('<fg=gray>Job</>', "{$job->name}, on the \"".($job->queue ?? 'default')."\" queue, to the {$app->label()} app");
+
+        $jobFile = $app->jobFile($job);
+
+        if (is_file($jobFile) && ! $this->option('force')) {
+            $this->components->twoColumnDetail('<fg=gray>Kept</>', $relative($jobFile).' <fg=gray>(exists; --force overwrites it)</>');
+        } else {
+            $app->writeStub($job);
+            $this->components->twoColumnDetail('<fg=gray>Wrote</>', $relative($jobFile).' <fg=gray>(struct, name, handler stub)</>');
+        }
+
+        $registered = $app->register($job);
+        $this->components->twoColumnDetail('<fg=gray>Registered</>', $registered ? $relative($app->registryFile()) : '<fg=yellow>not done: register it yourself</>');
+
+        $prompt = (new PortPrompt($job, $app, $root, $registered, (string) config('app.timezone', 'UTC')))->render();
+        $promptFile = $this->savePrompt($job, $app, $prompt);
+        $this->components->twoColumnDetail('<fg=gray>Prompt</>', $relative($promptFile).' <fg=gray>('.count($job->sources).' PHP files, '.count($job->tables).' tables)</>');
+
+        $this->warnings($job, $app);
+
+        $this->newLine();
+        $this->line("  <options=bold>Next:</> give the prompt to your coding agent, from <fg=gray>{$root}</>:");
+        $this->newLine();
+        $this->line('    claude "$(cat '.$relative($promptFile).')"');
+        $this->newLine();
+
+        return self::SUCCESS;
+    }
+
+    /**
+     * @return class-string|null
+     */
+    private function resolveClass(string $name): ?string
+    {
+        $name = ltrim($name, '\\');
+
+        if (class_exists($name)) {
+            return $name;
+        }
+
+        try {
+            $candidate = $this->laravel->getNamespace().'Jobs\\'.$name;
+        } catch (\RuntimeException) {
+            return null;
+        }
+
+        return class_exists($candidate) ? $candidate : null;
+    }
+
+    private function resolvePath(string $path): string
+    {
+        if (($real = realpath($path)) !== false) {
+            return $real;
+        }
+
+        return realpath($this->laravel->basePath($path)) ?: $path;
+    }
+
+    /**
+     * Where to run the agent from: the repository holding both apps, or else
+     * the deepest directory holding both.
+     */
+    private function root(string $a, string $b): string
+    {
+        $a = (string) (realpath($a) ?: $a);
+        $b = (string) (realpath($b) ?: $b);
+
+        for ($dir = $a; $dir !== dirname($dir); $dir = dirname($dir)) {
+            if (file_exists("{$dir}/.git")) {
+                if (str_starts_with($b.'/', $dir.'/')) {
+                    return $dir;
+                }
+
+                break;
+            }
+        }
+
+        return $this->commonRoot($a, $b);
+    }
+
+    private function commonRoot(string $a, string $b): string
+    {
+        $a = explode('/', rtrim((string) (realpath($a) ?: $a), '/'));
+        $b = explode('/', rtrim((string) (realpath($b) ?: $b), '/'));
+        $common = [];
+
+        foreach ($a as $i => $part) {
+            if (($b[$i] ?? null) !== $part) {
+                break;
+            }
+
+            $common[] = $part;
+        }
+
+        return implode('/', $common) ?: '/';
+    }
+
+    private function savePrompt(JobSource $job, TargetApp $app, string $prompt): string
+    {
+        $directory = $this->laravel->storagePath('rosetta');
+
+        if (! is_dir($directory)) {
+            mkdir($directory, 0755, true);
+            file_put_contents("{$directory}/.gitignore", "*\n!.gitignore\n");
+        }
+
+        $file = "{$directory}/port-{$job->name}-{$app->language}.md";
+        file_put_contents($file, $prompt);
+
+        return $file;
+    }
+
+    private function warnings(JobSource $job, TargetApp $app): void
+    {
+        $queue = $job->queue ?? 'default';
+        $workerQueue = $app->workerQueue();
+
+        if (! $job->handles) {
+            $this->components->warn("{$job->shortName()} has no handle() method, so the prompt has no PHP logic to port.");
+        }
+
+        if ($workerQueue !== null && $workerQueue !== $queue) {
+            $this->components->warn("The {$app->label()} worker reads the \"{$workerQueue}\" queue (REDIS_QUEUE), but the job goes to \"{$queue}\".");
+        }
+
+        if ($job->truncated) {
+            $this->components->warn('The job uses a lot of code: the prompt includes the first files only.');
+        }
+    }
+}
