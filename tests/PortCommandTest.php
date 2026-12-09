@@ -4,6 +4,7 @@ namespace Rosetta\Tests;
 
 use Illuminate\Support\Facades\File;
 use Illuminate\Support\Facades\Schema;
+use Rosetta\Console\PortCommand;
 use Rosetta\Tests\Fixtures\Handlers\ProcessThingHandler;
 use Rosetta\Tests\Fixtures\Jobs\ScoreContact;
 
@@ -16,6 +17,7 @@ class PortCommandTest extends TestCase
         parent::setUp();
 
         $this->app->useAppPath(__DIR__.'/Fixtures');
+        PortCommand::$detectAgentUsing = fn () => null;
         $this->dir = sys_get_temp_dir().'/rosetta-port-'.bin2hex(random_bytes(4));
 
         File::ensureDirectoryExists("{$this->dir}/go/jobs");
@@ -42,6 +44,7 @@ class PortCommandTest extends TestCase
     {
         File::deleteDirectory($this->dir);
         File::deleteDirectory($this->app->storagePath('rosetta'));
+        PortCommand::$detectAgentUsing = null;
 
         parent::tearDown();
     }
@@ -117,6 +120,29 @@ class PortCommandTest extends TestCase
 
         $this->assertSame('// ported', File::get("{$this->dir}/go/jobs/score_contact.go"));
         $this->assertSame(1, substr_count(File::get("{$this->dir}/go/jobs/jobs.go"), 'ScoreContact{}'));
+    }
+
+    public function test_a_person_gets_the_command_to_hand_the_prompt_to_an_agent(): void
+    {
+        $this->artisan('rosetta:port', ['job' => ScoreContact::class, 'app' => "{$this->dir}/go"])
+            ->expectsOutputToContain('Next: give the prompt to your coding agent')
+            ->expectsOutputToContain('claude "$(cat ')
+            ->doesntExpectOutputToContain('# Port the `score-contact` job')
+            ->assertSuccessful();
+    }
+
+    public function test_an_agent_is_told_to_read_the_prompt_and_carry_on(): void
+    {
+        PortCommand::$detectAgentUsing = fn () => 'Claude';
+
+        $prompt = $this->app->storagePath('rosetta/port-score-contact-go.md');
+
+        $this->artisan('rosetta:port', ['job' => ScoreContact::class, 'app' => "{$this->dir}/go"])
+            ->expectsOutputToContain("Next, for Claude: read {$prompt} and carry out the port it describes.")
+            ->doesntExpectOutputToContain('claude "$(cat ')
+            ->assertSuccessful();
+
+        $this->assertStringStartsWith('# Port the `score-contact` job from PHP to Go', file_get_contents($prompt));
     }
 
     public function test_it_warns_when_the_worker_reads_another_queue(): void

@@ -13,6 +13,7 @@
         "illuminate/queue": "^12.0|^13.0",
         "illuminate/redis": "^12.0|^13.0",
         "illuminate/support": "^12.0|^13.0",
+        "laravel/agent-detector": "^2.0",
         "nesbot/carbon": "^3.0"
     },
     "require-dev": {

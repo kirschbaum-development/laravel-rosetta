@@ -2,8 +2,10 @@
 
 namespace Rosetta\Console;
 
+use Closure;
 use Illuminate\Console\Command;
 use InvalidArgumentException;
+use Laravel\AgentDetector\AgentDetector;
 use Rosetta\Contracts\PortableJob;
 use Rosetta\Porting\JobSource;
 use Rosetta\Porting\PortPrompt;
@@ -17,6 +19,14 @@ class PortCommand extends Command
         {--force : Overwrite the job\'s file in that app if it already exists}';
 
     protected $description = 'Start moving a portable job to a Laravel Go or Rust app: write its struct there, and a prompt for your coding agent to port the logic';
+
+    /**
+     * Replaces agent detection, in tests: returns the agent's name, or null
+     * for a person at a terminal.
+     *
+     * @var (Closure(): ?string)|null
+     */
+    public static ?Closure $detectAgentUsing = null;
 
     public function handle(): int
     {
@@ -73,14 +83,39 @@ class PortCommand extends Command
         $this->components->twoColumnDetail('<fg=gray>Prompt</>', $relative($promptFile).' <fg=gray>('.count($job->sources).' PHP files, '.count($job->tables).' tables)</>');
 
         $this->warnings($job, $app);
-
         $this->newLine();
+
+        if (($agent = $this->agent()) !== null) {
+            // The agent that ran the command carries on with the port. It reads
+            // the prompt from the file: console output can be cut short or
+            // reformatted for agents (laravel/pao), and the prompt is code.
+            $this->line("  <options=bold>Next, for {$agent}:</> read {$promptFile} and carry out the port it describes. It's the rest of this task: porting the job's logic to {$app->label()}.");
+            $this->newLine();
+
+            return self::SUCCESS;
+        }
+
         $this->line("  <options=bold>Next:</> give the prompt to your coding agent, from <fg=gray>{$root}</>:");
         $this->newLine();
         $this->line('    claude "$(cat '.$relative($promptFile).')"');
         $this->newLine();
 
         return self::SUCCESS;
+    }
+
+    /**
+     * The coding agent running this command, if any, from the environment
+     * variables agents set (CLAUDECODE, AI_AGENT, CURSOR_AGENT…).
+     */
+    private function agent(): ?string
+    {
+        if (static::$detectAgentUsing !== null) {
+            return (static::$detectAgentUsing)();
+        }
+
+        $result = AgentDetector::detect();
+
+        return $result->isAgent ? ($result->knownAgent()?->label() ?? $result->name) : null;
     }
 
     /**

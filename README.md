@@ -151,7 +151,11 @@ It does three things:
    - rules for a faithful port: the same steps and algorithm, no added concurrency, and the PHP behaviors that differ in Go or Rust
    - instructions to remove `handle()` and `failed()` from the PHP job once the logic is ported
 
-Run the prompt with your agent from the repository's root, as the command suggests:
+**Run by a coding agent,** the command tells the agent to read the prompt and carry on, so asking your agent to run `rosetta:port` is enough. It detects agents with [`laravel/agent-detector`](https://github.com/laravel/agent-detector), from the environment variables they set (`CLAUDECODE`, `AI_AGENT`, `CURSOR_AGENT`…). It points the agent at the file instead of printing the prompt, for two reasons:
+- **The prompt contains code.** Console output for agents can be reformatted to save tokens (`laravel/pao` collapses whitespace).
+- **Long output gets cut short.** Agents' shell tools truncate long output.
+
+**Run from a normal terminal,** it prints the command to hand the prompt to your agent, from the repository's root:
 
 ```bash
 claude "$(cat apps/php/storage/rosetta/port-find-duplicate-contacts-go.md)"
