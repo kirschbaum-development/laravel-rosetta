@@ -23,12 +23,12 @@ class PortCommandTest extends TestCase
         File::ensureDirectoryExists("{$this->dir}/go/jobs");
         File::put("{$this->dir}/go/go.mod", "module app\n\nrequire go.laravel.com v0.2.0\n");
         File::put("{$this->dir}/go/jobs/jobs.go", "package jobs\n\n// All lists every job.\nvar All = []any{}\n");
-        File::put("{$this->dir}/go/.env", "REDIS_QUEUE=go\n");
+        File::put("{$this->dir}/go/.env", "QUEUE_CONNECTION=redis\nREDIS_DB=15\nREDIS_QUEUE=go\n");
         File::put("{$this->dir}/go/AGENTS.md", "# Conventions\n");
 
         File::ensureDirectoryExists("{$this->dir}/rust/src/jobs");
         File::put("{$this->dir}/rust/Cargo.toml", "[dependencies]\nlaravel-rust = { version = \"0.2\", features = [\"redis\"] }\n");
-        File::put("{$this->dir}/rust/src/jobs/mod.rs", "// Queued jobs.\n");
+        File::put("{$this->dir}/rust/src/lib.rs", "mod app;\npub mod config;\npub mod events;\npub mod models;\n");
 
         Schema::connection('testing')->create('people', function ($table) {
             $table->id();
@@ -78,6 +78,8 @@ class PortCommandTest extends TestCase
         $this->assertStringContainsString('AGENTS.md` first', $prompt);
         $this->assertStringContainsString('**Port `failed()`** into a `Failed(ctx context.Context, err error)` method', $prompt);
         $this->assertStringContainsString('**Remove the PHP job\'s `handle()` and `failed()`**', $prompt);
+        $this->assertStringContainsString('  - Floats PHP writes to the database are converted to text with 14 significant digits', $prompt);
+        $this->assertStringContainsString('  - On arm64, Go may fuse `a*b + c` into one multiply-add', $prompt);
 
         // The job, the classes it uses (one found without an import), not vendor code.
         foreach (['Jobs/ScoreContact.php', 'Support/Scorer.php', 'Support/Weights.php', 'Data/Channel.php', 'Data/Address.php'] as $file) {
@@ -92,6 +94,23 @@ class PortCommandTest extends TestCase
         $this->assertStringContainsString('The job uses the PHP app\'s `testing` connection: sqlite, database `:memory:`.', $prompt);
     }
 
+    public function test_the_php_retry_policy_moves_with_the_job(): void
+    {
+        $this->artisan('rosetta:port', ['job' => ScoreContact::class, 'app' => "{$this->dir}/go"])->assertSuccessful();
+        $this->artisan('rosetta:port', ['job' => ScoreContact::class, 'app' => "{$this->dir}/rust"])->assertSuccessful();
+
+        $go = File::get("{$this->dir}/go/jobs/score_contact.go");
+        $this->assertStringContainsString("func (ScoreContact) JobOptions() queue.Options {\n\treturn queue.Options{Tries: 3, Backoff: []time.Duration{5 * time.Second, 30 * time.Second}, Timeout: 2 * time.Minute}\n}", $go);
+        $this->assertStringContainsString("import (\n\t\"context\"\n\t\"errors\"\n\t\"time\"\n\n\t\"go.laravel.com/queue\"\n)", $go);
+        $this->assertStringContainsString('// JobOptions is the PHP job\'s retry policy ($tries, $timeout, $backoff).', $go);
+
+        $rust = File::get("{$this->dir}/rust/src/jobs/score_contact.rs");
+        $this->assertStringContainsString('#[job(name = "score-contact", tries = 3, backoff = [5.seconds(), 30.seconds()], timeout = 2.minutes())]', $rust);
+
+        $prompt = File::get($this->app->storagePath('rosetta/port-score-contact-go.md'));
+        $this->assertStringContainsString("The PHP job's retry policy (`\$tries`, `\$timeout`, `\$backoff`) is already in `JobOptions()`", $prompt);
+    }
+
     public function test_it_writes_the_rust_job_and_its_module(): void
     {
         $this->artisan('rosetta:port', ['job' => ScoreContact::class, 'app' => "{$this->dir}/rust"])->assertSuccessful();
@@ -100,9 +119,10 @@ class PortCommandTest extends TestCase
         $this->assertStringContainsString("#[derive(Debug, Clone, Queueable)]\npub struct ScoreContact {", $stub);
         $this->assertStringContainsString('    pub contact_id: i64,', $stub);
         $this->assertStringContainsString('    pub address: Option<Address>,', $stub);
-        $this->assertStringContainsString('#[job(name = "score-contact")]', $stub);
+        $this->assertStringContainsString('#[job(name = "score-contact", tries = 3', $stub);
         $this->assertStringContainsString('#[derive(Debug, Clone, PartialEq, serde::Serialize, serde::Deserialize)]'."\npub struct Address {", $stub);
-        $this->assertSame("// Queued jobs.\n\npub mod score_contact;\n", File::get("{$this->dir}/rust/src/jobs/mod.rs"));
+        $this->assertSame("pub mod score_contact;\n", File::get("{$this->dir}/rust/src/jobs/mod.rs"));
+        $this->assertSame("mod app;\npub mod config;\npub mod events;\npub mod jobs;\npub mod models;\n", File::get("{$this->dir}/rust/src/lib.rs"));
 
         $prompt = File::get($this->app->storagePath('rosetta/port-score-contact-rust.md'));
         $this->assertStringContainsString('`async fn failed(self, error: &laravel::Error)`', $prompt);
@@ -145,12 +165,21 @@ class PortCommandTest extends TestCase
         $this->assertStringStartsWith('# Port the `score-contact` job from PHP to Go', file_get_contents($prompt));
     }
 
-    public function test_it_warns_when_the_worker_reads_another_queue(): void
+    public function test_it_warns_when_the_worker_would_never_see_the_job(): void
     {
-        File::put("{$this->dir}/go/.env", "REDIS_QUEUE=default\n");
+        File::put("{$this->dir}/go/.env", "QUEUE_CONNECTION=database\nREDIS_DB=0\nREDIS_QUEUE=default\n");
 
         $this->artisan('rosetta:port', ['job' => ScoreContact::class, 'app' => "{$this->dir}/go"])
             ->expectsOutputToContain('The Go worker reads the "default" queue (REDIS_QUEUE), but the job goes to "go".')
+            ->expectsOutputToContain('The Go app\'s QUEUE_CONNECTION is "database": set it to "redis"')
+            ->expectsOutputToContain('The Go app uses Redis database 0 (REDIS_DB), but this app sends jobs to database 15.')
+            ->assertSuccessful();
+    }
+
+    public function test_a_matching_app_gets_no_warnings(): void
+    {
+        $this->artisan('rosetta:port', ['job' => ScoreContact::class, 'app' => "{$this->dir}/go"])
+            ->doesntExpectOutputToContain('WARN')
             ->assertSuccessful();
     }
 

@@ -109,7 +109,7 @@ final class PortPrompt
         - `{$jobFile}`: {$stubParts}.
         {$registration}
 
-        **Don't change {$wire}.** They match the PHP class, and they're how the two apps agree on the job.
+        **Don't change {$wire}.** They match the PHP class, and they're how the two apps agree on the job.{$this->policyNote()}
 
         ## What to do
 
@@ -128,6 +128,7 @@ final class PortPrompt
           - `sort()` isn't stable, and `==` compares loosely.
           - `crc32()` returns an unsigned 32-bit value.
           - `now()` and dates use the app's timezone, `{$this->timezone}`.
+          - Floats PHP writes to the database are converted to text with 14 significant digits (PHP's `precision` setting): PHP stores `0.94738095238095` where {$lang} would store `0.9473809523809523`. Round to 14 significant digits before writing if the stored values must match PHP's exactly.{$this->fmaNote()}
         {$this->database()}
         ## The PHP code
 
@@ -188,6 +189,25 @@ final class PortPrompt
         }
 
         return implode("\n\n", $blocks)."\n";
+    }
+
+    private function fmaNote(): string
+    {
+        return $this->app->language === 'go'
+            ? "\n  - On arm64, Go may fuse `a*b + c` into one multiply-add, which rounds differently from PHP. Write `float64(a*b) + c` where float results must match exactly."
+            : '';
+    }
+
+    private function policyNote(): string
+    {
+        if ($this->job->policy === []) {
+            return '';
+        }
+
+        $properties = implode(', ', array_map(fn (string $name) => '`$'.$name.'`', array_keys($this->job->policy)));
+        $where = $this->app->language === 'go' ? '`JobOptions()`' : 'the `#[job(...)]` attribute';
+
+        return "\n\nThe PHP job's retry policy ({$properties}) is already in {$where}: Laravel {$this->app->label()} reads it from there, not from the payload. Keep it.";
     }
 
     private function pathsNote(): string

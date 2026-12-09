@@ -214,6 +214,26 @@ class PortCommand extends Command
             $this->components->warn("The {$app->label()} worker reads the \"{$workerQueue}\" queue (REDIS_QUEUE), but the job goes to \"{$queue}\".");
         }
 
+        // The rest only applies when this app's portable jobs go through Redis.
+        $connection = config('queue.connections.rosetta');
+
+        if (($connection['driver'] ?? null) !== 'rosetta-redis' || ! $app->hasEnv()) {
+            return;
+        }
+
+        $queueConnection = $app->env('QUEUE_CONNECTION');
+
+        if ($queueConnection !== null && $queueConnection !== 'redis') {
+            $this->components->warn("The {$app->label()} app's QUEUE_CONNECTION is \"{$queueConnection}\": set it to \"redis\" so its worker reads the jobs this app sends.");
+        }
+
+        $here = (string) (config('database.redis.'.($connection['connection'] ?? 'rosetta').'.database') ?? '0');
+        $there = $app->env('REDIS_DB') ?? '0';
+
+        if ($here !== $there) {
+            $this->components->warn("The {$app->label()} app uses Redis database {$there} (REDIS_DB), but this app sends jobs to database {$here}. Use the same one in both.");
+        }
+
         if ($job->truncated) {
             $this->components->warn('The job uses a lot of code: the prompt includes the first files only.');
         }

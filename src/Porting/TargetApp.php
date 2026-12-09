@@ -75,11 +75,24 @@ final class TargetApp
      */
     public function workerQueue(): ?string
     {
+        return $this->env('REDIS_QUEUE');
+    }
+
+    public function hasEnv(): bool
+    {
+        return is_file("{$this->path}/.env");
+    }
+
+    /**
+     * A value from the app's .env file, or null when it isn't set there.
+     */
+    public function env(string $key): ?string
+    {
         if (! is_file("{$this->path}/.env")) {
             return null;
         }
 
-        return preg_match('/^REDIS_QUEUE=["\']?([^"\'\s#]+)/m', (string) file_get_contents("{$this->path}/.env"), $match) ? $match[1] : null;
+        return preg_match('/^'.preg_quote($key, '/').'=["\']?([^"\'\s#]*)/m', (string) file_get_contents("{$this->path}/.env"), $match) ? $match[1] : null;
     }
 
     /**
@@ -115,10 +128,10 @@ final class TargetApp
             $contents = is_file($file) ? (string) file_get_contents($file) : '';
 
             if (! preg_match('/^pub mod '.preg_quote($module, '/').';$/m', $contents)) {
-                file_put_contents($file, rtrim($contents)."\n".($contents === '' ? '' : "\n")."pub mod {$module};\n");
+                file_put_contents($file, ltrim(rtrim($contents)."\n\npub mod {$module};\n"));
             }
 
-            return true;
+            return $this->declareRustModule('jobs');
         }
 
         if (! is_file($file)) {
@@ -147,6 +160,45 @@ final class TargetApp
     }
 
     /**
+     * Declare `pub mod {$module};` in the crate root (src/lib.rs, or src/main.rs),
+     * in alphabetical order, as rustfmt keeps module declarations.
+     */
+    private function declareRustModule(string $module): bool
+    {
+        $root = is_file("{$this->path}/src/lib.rs") ? "{$this->path}/src/lib.rs" : "{$this->path}/src/main.rs";
+
+        if (! is_file($root)) {
+            return false;
+        }
+
+        $lines = explode("\n", (string) file_get_contents($root));
+        $after = null;
+        $first = null;
+
+        foreach ($lines as $i => $line) {
+            if (! preg_match('/^(?:pub(?:\(crate\))? )?mod (\w+);$/', $line, $match)) {
+                continue;
+            }
+
+            if ($match[1] === $module) {
+                return true;
+            }
+
+            $first ??= $i;
+
+            if (strcmp($match[1], $module) < 0) {
+                $after = $i;
+            }
+        }
+
+        $at = $after !== null ? $after + 1 : ($first ?? count($lines));
+        array_splice($lines, $at, 0, ["pub mod {$module};"]);
+        file_put_contents($root, implode("\n", $lines));
+
+        return true;
+    }
+
+    /**
      * Commands that check the ported code.
      *
      * @return list<string>
@@ -164,14 +216,20 @@ final class TargetApp
         $imports = ['"context"', '"errors"'];
         $types = [];
         $struct = $this->goStruct($name, $job->fields, $types, $imports);
+        $options = $this->goOptions($job, $imports);
+        $imports = array_values(array_unique($imports));
         sort($imports);
+        // The standard library first, then modules, as goimports groups them.
+        $std = array_filter($imports, fn (string $import) => ! str_contains($import, '.'));
+        $modules = array_diff($imports, $std);
+        $importList = implode("\n", $std).($modules === [] ? '' : "\n\n".implode("\n", $modules));
         $nested = implode('', array_map(fn (string $type) => "\n{$type}\n", $types));
 
         return <<<GO
         package jobs
 
         import (
-        \t{$this->indent(implode("\n", array_unique($imports)), "\t")}
+        \t{$this->indent($importList, "\t")}
         )
 
         // {$name} is the PHP app's {$job->class}.
@@ -180,7 +238,7 @@ final class TargetApp
         {$struct}
 
         func ({$name}) JobName() string { return "{$job->name}" }
-
+        {$options}
         func (j {$name}) Handle(ctx context.Context) error {
         \treturn errors.New("{$name}: not ported yet")
         }
@@ -259,7 +317,7 @@ final class TargetApp
         /// apps agree on the job.
         {$struct}
 
-        #[job(name = "{$job->name}")]
+        #[job({$this->rustOptions($job)})]
         impl {$name} {
             async fn handle(self) -> laravel::Result<()> {
                 Err(laravel::Error::msg("{$name}: not ported yet"))
@@ -308,6 +366,95 @@ final class TargetApp
         }
 
         return "{$derive}\npub struct {$name} {\n".implode("\n", $lines).($lines === [] ? '' : "\n").'}';
+    }
+
+    /**
+     * JobOptions with the PHP job's retry policy, or nothing when it has none.
+     *
+     * @param  list<string>  $imports
+     */
+    private function goOptions(JobSource $job, array &$imports): string
+    {
+        $options = [];
+        $policy = $job->policy;
+
+        if (isset($policy['tries'])) {
+            $options[] = "Tries: {$policy['tries']}";
+        }
+
+        if (isset($policy['backoff'])) {
+            $options[] = 'Backoff: []time.Duration{'.implode(', ', array_map($this->goDuration(...), $policy['backoff'])).'}';
+        }
+
+        if (isset($policy['timeout'])) {
+            $options[] = 'Timeout: '.$this->goDuration($policy['timeout']);
+        }
+
+        if (isset($policy['maxExceptions'])) {
+            $options[] = "MaxErrors: {$policy['maxExceptions']}";
+        }
+
+        if ($options === []) {
+            return '';
+        }
+
+        $imports[] = '"go.laravel.com/queue"';
+
+        if (isset($policy['backoff']) || isset($policy['timeout'])) {
+            $imports[] = '"time"';
+        }
+
+        $name = $job->shortName();
+
+        $properties = implode(', ', array_map(fn (string $name) => '$'.$name, array_keys($policy)));
+
+        return "\n// JobOptions is the PHP job's retry policy ({$properties}).\nfunc ({$name}) JobOptions() queue.Options {\n\treturn queue.Options{".implode(', ', $options)."}\n}\n";
+    }
+
+    private function goDuration(int $seconds): string
+    {
+        return match (true) {
+            $seconds === 0 => '0',
+            $seconds % 3600 === 0 => ($seconds / 3600).' * time.Hour',
+            $seconds % 60 === 0 => ($seconds / 60).' * time.Minute',
+            default => "{$seconds} * time.Second",
+        };
+    }
+
+    /**
+     * The #[job(...)] options: the name, and the PHP job's retry policy.
+     */
+    private function rustOptions(JobSource $job): string
+    {
+        $options = ["name = \"{$job->name}\""];
+        $policy = $job->policy;
+
+        if (isset($policy['tries'])) {
+            $options[] = "tries = {$policy['tries']}";
+        }
+
+        if (isset($policy['maxExceptions'])) {
+            $options[] = "max_errors = {$policy['maxExceptions']}";
+        }
+
+        if (isset($policy['backoff'])) {
+            $options[] = 'backoff = ['.implode(', ', array_map($this->rustSpan(...), $policy['backoff'])).']';
+        }
+
+        if (isset($policy['timeout'])) {
+            $options[] = 'timeout = '.$this->rustSpan($policy['timeout']);
+        }
+
+        return implode(', ', $options);
+    }
+
+    private function rustSpan(int $seconds): string
+    {
+        return match (true) {
+            $seconds > 0 && $seconds % 3600 === 0 => ($seconds / 3600).'.hours()',
+            $seconds > 0 && $seconds % 60 === 0 => ($seconds / 60).'.minutes()',
+            default => "{$seconds}.seconds()",
+        };
     }
 
     private function indent(string $text, string $prefix): string

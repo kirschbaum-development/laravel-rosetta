@@ -29,6 +29,7 @@ final class JobSource
      * @param  array<class-string, string>  $sources  class => file, the job first
      * @param  array<string, array<string, mixed>>  $connections  name => config, without secrets
      * @param  array<string, array{connection: string, columns: list<array{name: string, type: string, nullable: bool}>}>  $tables
+     * @param  array{tries?: int, timeout?: int, backoff?: list<int>, maxExceptions?: int}  $policy  the job's $tries, $timeout, $backoff and $maxExceptions
      */
     public function __construct(
         public readonly string $class,
@@ -42,6 +43,7 @@ final class JobSource
         public readonly bool $fails,
         public readonly array $connections,
         public readonly array $tables,
+        public readonly array $policy = [],
     ) {}
 
     /**
@@ -67,7 +69,34 @@ final class JobSource
             fails: $reflection->hasMethod('failed') && $reflection->getMethod('failed')->class === $class,
             connections: $connections,
             tables: $tables,
+            policy: self::policy($reflection),
         );
+    }
+
+    /**
+     * The retry policy Laravel reads from the job's properties. Laravel Go and
+     * Rust don't read it from the payload: the consuming app declares it.
+     *
+     * @return array{tries?: int, timeout?: int, backoff?: list<int>, maxExceptions?: int}
+     */
+    private static function policy(ReflectionClass $class): array
+    {
+        $defaults = $class->getDefaultProperties();
+        $policy = [];
+
+        foreach (['tries', 'timeout', 'maxExceptions'] as $name) {
+            if (is_int($defaults[$name] ?? null)) {
+                $policy[$name] = $defaults[$name];
+            }
+        }
+
+        $backoff = $defaults['backoff'] ?? null;
+
+        if (is_int($backoff) || (is_array($backoff) && $backoff !== [] && array_is_list($backoff) && array_filter($backoff, 'is_int') === $backoff)) {
+            $policy['backoff'] = array_values((array) $backoff);
+        }
+
+        return $policy;
     }
 
     public function shortName(): string

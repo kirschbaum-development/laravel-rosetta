@@ -19,6 +19,13 @@ final class ScoreContact implements PortableJob
 
     public const QUEUE = 'go';
 
+    public int $tries = 3;
+
+    public int $timeout = 120;
+
+    /** @var list<int> */
+    public array $backoff = [5, 30];
+
     public function __construct(
         public readonly int $contactId,
         public readonly Channel $channel,

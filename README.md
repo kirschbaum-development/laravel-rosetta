@@ -161,6 +161,30 @@ It does three things:
 claude "$(cat apps/php/storage/rosetta/port-find-duplicate-contacts-go.md)"
 ```
 
+## AI agents: the Laravel Boost skill
+
+Rosetta ships a [Laravel Boost](https://laravel.com/docs/boost) skill, `rosetta-development`, plus a short guideline that points agents to it. With them, a request like *"set up Rosetta for the FindDuplicateContacts job, to run in Go"* is enough. The agent follows a checklist:
+
+1. **Checks that the job can move:** its constructor types, and what `handle()` touches.
+2. **Records a baseline** from the PHP job.
+3. **Installs Rosetta.**
+4. **Finds the Go or Rust app, or creates one** with `laravel new --go` or `--rust`. The skill has the Laravel CLI's requirements, and the steps to configure a new app.
+5. **Connects the apps:** Redis, the queue and the databases the job uses.
+6. **Makes the PHP job portable.**
+7. **Runs `rosetta:port` and ports the logic.**
+8. **Runs the job end to end and compares it with the baseline.**
+9. **Tells you what changes in production.**
+
+To install them, run `php artisan boost:install` (or `boost:update`) and select `rosetta/laravel` in the list of third-party packages. Without prompts, add the package to `boost.json` first:
+
+```json
+{
+    "packages": ["rosetta/laravel"]
+}
+```
+
+The files are in `resources/boost/`.
+
 ## Contracts
 
 A monorepo-level `rosetta.json` lists your apps:
