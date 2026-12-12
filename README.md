@@ -44,11 +44,11 @@ Retry policy (tries, backoff, timeout) never travels in the payload. As in Go an
 composer require rosetta/laravel
 ```
 
-In a monorepo, before the package is published, require it from its folder:
+Until the package is on Packagist, require it from GitHub:
 
 ```bash
-composer config repositories.rosetta '{"type": "path", "url": "../../packages/rosetta"}'
-composer require rosetta/laravel:@dev
+composer config repositories.rosetta vcs https://github.com/kirschbaum-development/laravel-rosetta
+composer require rosetta/laravel:dev-main
 ```
 
 **There is nothing to configure.** Rosetta defines what it needs, unless you define it yourself:
@@ -356,7 +356,7 @@ public function test_the_payload_matches_the_reviewed_fixture(): void
 - **Older payloads:** `PayloadFixtures::data($path)` reads a fixture's data, so a test can check that PHP still reads payloads in an older shape: `FindDuplicateContacts::fromPayload(PayloadFixtures::data(...))`.
 - **Use values that would show a mistake:** non-zero numbers and non-empty strings, so a renamed field doesn't pass as a zero value.
 
-The Go app's test reads the same file. It decodes it the way Laravel Go does (`encoding/json/v2`), so a renamed field or a changed type fails it:
+The Go app's test reads the same file, here from a monorepo with the apps in `apps/php` and `apps/go`. It decodes it the way Laravel Go does (`encoding/json/v2`), so a renamed field or a changed type fails it:
 
 ```go
 func TestItReadsThePHPPayload(t *testing.T) {
@@ -466,7 +466,7 @@ It accepts any job with a `handle()`: the portable job itself, while it keeps it
 
 ### In CI
 
-Build each worker once, in the job that already tests that app, and pass the binary to the PHP parity job. The PHP job then needs no Go or Rust toolchain. This repository's [`.github/workflows/ci.yml`](../../.github/workflows/ci.yml) does this:
+Build each worker once, in the job that already tests that app, and pass the binary to the PHP parity job. The PHP job then needs no Go or Rust toolchain. For a monorepo with the apps in `apps/php` and `apps/go`, in GitHub Actions:
 
 ```yaml
   go:
@@ -534,5 +534,8 @@ Tests show that a port is faithful on test data. For a job that matters, roll it
 ## Tests
 
 ```bash
+composer install
 composer test   # needs Redis on 127.0.0.1 (database 15) for the Redis driver tests
 ```
+
+`ForeignWorkerTest` runs a stand-in worker (`tests/Fixtures/bin/fake-worker.php`), so the package's tests need neither Go nor Rust.
