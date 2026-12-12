@@ -77,7 +77,12 @@ class PortCommandTest extends TestCase
         $this->assertStringContainsString('"weight": 1.5', $prompt);
         $this->assertStringContainsString('AGENTS.md` first', $prompt);
         $this->assertStringContainsString('**Port `failed()`** into a `Failed(ctx context.Context, err error)` method', $prompt);
-        $this->assertStringContainsString('**Remove the PHP job\'s `handle()` and `failed()`**', $prompt);
+        $this->assertStringContainsString('**Keep the PHP job\'s `handle()` and `failed()`**', $prompt);
+        $this->assertStringNotContainsString('Remove the PHP job', $prompt);
+        $this->assertStringContainsString('in whole seconds (`Y-m-d H:i:s`)', $prompt);
+        $this->assertStringContainsString('such as `$name[0]` on an empty string, throws', $prompt);
+        $this->assertStringContainsString('Take its expected values from running the PHP code', $prompt);
+        $this->assertStringContainsString('so its `UnmarshalJSON` fills them in the same way', $prompt);
         $this->assertStringContainsString('  - Floats PHP writes to the database are converted to text with 14 significant digits', $prompt);
         $this->assertStringContainsString('  - On arm64, Go may fuse `a*b + c` into one multiply-add', $prompt);
 
@@ -101,7 +106,7 @@ class PortCommandTest extends TestCase
 
         $go = File::get("{$this->dir}/go/jobs/score_contact.go");
         $this->assertStringContainsString("func (ScoreContact) JobOptions() queue.Options {\n\treturn queue.Options{Tries: 3, Backoff: []time.Duration{5 * time.Second, 30 * time.Second}, Timeout: 2 * time.Minute}\n}", $go);
-        $this->assertStringContainsString("import (\n\t\"context\"\n\t\"errors\"\n\t\"time\"\n\n\t\"go.laravel.com/queue\"\n)", $go);
+        $this->assertStringContainsString("import (\n\t\"context\"\n\t\"encoding/json\"\n\t\"errors\"\n\t\"time\"\n\n\t\"go.laravel.com/queue\"\n)", $go);
         $this->assertStringContainsString('// JobOptions is the PHP job\'s retry policy ($tries, $timeout, $backoff).', $go);
 
         $rust = File::get("{$this->dir}/rust/src/jobs/score_contact.rs");
@@ -109,6 +114,79 @@ class PortCommandTest extends TestCase
 
         $prompt = File::get($this->app->storagePath('rosetta/port-score-contact-go.md'));
         $this->assertStringContainsString("The PHP job's retry policy (`\$tries`, `\$timeout`, `\$backoff`) is already in `JobOptions()`", $prompt);
+    }
+
+    public function test_the_php_defaults_fill_omitted_fields(): void
+    {
+        $this->artisan('rosetta:port', ['job' => ScoreContact::class, 'app' => "{$this->dir}/go"])->assertSuccessful();
+        $this->artisan('rosetta:port', ['job' => ScoreContact::class, 'app' => "{$this->dir}/rust"])->assertSuccessful();
+
+        // Go: UnmarshalJSON starts from the defaults; json.Unmarshal overwrites what the payload has.
+        $go = File::get("{$this->dir}/go/jobs/score_contact.go");
+        $this->assertStringContainsString("func (v *ScoreContact) UnmarshalJSON(data []byte) error {\n\ttype plain ScoreContact\n\tp := plain{Weight: 1.5}\n", $go);
+        $this->assertStringNotContainsString('func (v *Address) UnmarshalJSON', $go, 'Address has no default but null.');
+
+        // Rust: serde's default functions, which Queueable reads.
+        $rust = File::get("{$this->dir}/rust/src/jobs/score_contact.rs");
+        $this->assertStringContainsString("    #[serde(default = \"default_score_contact_weight\")]\n    pub weight: f64,", $rust);
+        $this->assertStringContainsString("fn default_score_contact_weight() -> f64 {\n    1.5\n}", $rust);
+    }
+
+    public function test_the_parity_test_option_writes_a_failing_skeleton_and_its_phpunit_config(): void
+    {
+        $this->usePhpApp('<testsuite name="Unit"><directory>tests/Unit</directory></testsuite>');
+
+        $this->artisan('rosetta:port', ['job' => ScoreContact::class, 'app' => "{$this->dir}/go", '--parity-test' => true])
+            ->expectsOutputToContain('fill in its TODOs')
+            ->doesntExpectOutputToContain('phpunit.xml runs every test')
+            ->assertSuccessful();
+
+        $test = File::get("{$this->dir}/php/tests/Parity/ScoreContactParityTest.php");
+        $this->assertStringContainsString("\$this->fail('This parity test is a skeleton: fill in its TODOs, then delete this line.');", $test);
+        $this->assertStringContainsString('PhpWorker::run(new ScoreContact(contactId: 1 /* TODO */, channel: \\Rosetta\\Tests\\Fixtures\\Data\\Channel::Email /* TODO */))->assertSucceeded();', $test);
+        $this->assertStringContainsString("return ForeignWorker::go(base_path('../go'))", $test);
+        $this->assertStringContainsString("->usingBinary(env('ROSETTA_WORKER_GO'))", $test);
+        $this->assertStringContainsString("->sharing('testing');", $test);
+        $this->assertStringContainsString("// 'TESTING_DATABASE_URL' => 'postgres://postgres@127.0.0.1/testing_test',", $test);
+        $this->assertSame(0, $this->lint($test), 'The skeleton is valid PHP.');
+
+        $config = File::get("{$this->dir}/php/phpunit.parity.xml");
+        $this->assertStringContainsString('<testsuite name="Parity">', $config);
+        $this->assertStringContainsString('<directory>tests/Parity</directory>', $config);
+        $this->assertStringNotContainsString('tests/Unit', $config);
+        $this->assertStringContainsString('<env name="APP_ENV" value="testing"/>', $config, 'The app\'s own settings are kept.');
+
+        $prompt = File::get($this->app->storagePath('rosetta/port-score-contact-go.md'));
+        $this->assertStringContainsString('**Complete the parity test** `php/tests/Parity/ScoreContactParityTest.php`', $prompt);
+        $this->assertStringContainsString('with `vendor/bin/phpunit -c phpunit.parity.xml` until it passes', $prompt);
+
+        // A completed test is never overwritten.
+        File::put("{$this->dir}/php/tests/Parity/ScoreContactParityTest.php", '<?php // completed');
+        $this->artisan('rosetta:port', ['job' => ScoreContact::class, 'app' => "{$this->dir}/go", '--parity-test' => true])
+            ->expectsOutputToContain('kept: it exists')
+            ->assertSuccessful();
+        $this->assertSame('<?php // completed', File::get("{$this->dir}/php/tests/Parity/ScoreContactParityTest.php"));
+    }
+
+    public function test_it_warns_when_the_default_suite_would_run_the_parity_test(): void
+    {
+        $this->usePhpApp('<testsuite name="All"><directory>tests</directory></testsuite>');
+
+        $this->artisan('rosetta:port', ['job' => ScoreContact::class, 'app' => "{$this->dir}/go", '--parity-test' => true])
+            ->expectsOutputToContain('phpunit.xml runs every test under tests/')
+            ->assertSuccessful();
+    }
+
+    public function test_the_prompt_points_at_the_payload_fixture(): void
+    {
+        $this->usePhpApp('<testsuite name="Unit"><directory>tests/Unit</directory></testsuite>');
+        File::ensureDirectoryExists("{$this->dir}/php/tests/rosetta");
+        File::put("{$this->dir}/php/tests/rosetta/score-contact.json", '{"version": 1, "job": "score-contact", "data": {}}');
+
+        $this->artisan('rosetta:port', ['job' => ScoreContact::class, 'app' => "{$this->dir}/go"])->assertSuccessful();
+
+        $prompt = File::get($this->app->storagePath('rosetta/port-score-contact-go.md'));
+        $this->assertStringContainsString('**Test the payload:** `php/tests/rosetta/score-contact.json` is a reviewed sample', $prompt);
     }
 
     public function test_it_writes_the_rust_job_and_its_module(): void
@@ -192,5 +270,22 @@ class PortCommandTest extends TestCase
         $this->artisan('rosetta:port', ['job' => ScoreContact::class, 'app' => $this->dir])
             ->expectsOutputToContain('isn\'t a Laravel Go app')
             ->assertFailed();
+    }
+
+    private function usePhpApp(string $suites): void
+    {
+        File::ensureDirectoryExists("{$this->dir}/php");
+        File::put("{$this->dir}/php/phpunit.xml", "<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n<phpunit bootstrap=\"vendor/autoload.php\"><testsuites>{$suites}</testsuites><php><env name=\"APP_ENV\" value=\"testing\"/></php></phpunit>\n");
+        $this->app->setBasePath("{$this->dir}/php");
+    }
+
+    private function lint(string $code): int
+    {
+        $file = tempnam(sys_get_temp_dir(), 'lint');
+        file_put_contents($file, $code);
+        exec(escapeshellarg(PHP_BINARY).' -l '.escapeshellarg($file).' 2>&1', $output, $status);
+        unlink($file);
+
+        return $status;
     }
 }

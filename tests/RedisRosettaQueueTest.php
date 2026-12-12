@@ -15,6 +15,7 @@ use Rosetta\Jobs\RedisRosettaJob;
 use Rosetta\Queue\RedisRosettaQueue;
 use Rosetta\Tests\Fixtures\Handlers\ProcessThingHandler;
 use Rosetta\Tests\Fixtures\Jobs\ProcessThing;
+use Rosetta\Tests\Fixtures\Jobs\TallyWords;
 
 /**
  * Runs against a real Redis (database 15): the layout must match Laravel Go
@@ -161,6 +162,21 @@ class RedisRosettaQueueTest extends TestCase
 
         Event::assertDispatched(JobFailed::class, fn (JobFailed $event) => str_contains($event->exception->getMessage(), '"thing_id" must be an integer'));
         $this->assertSame(0, $this->queue()->size('things'));
+    }
+
+    public function test_a_job_handled_here_runs_its_own_handle_and_failed(): void
+    {
+        TallyWords::reset();
+        Rosetta::handleHere(TallyWords::class);
+
+        TallyWords::dispatch('one two', 1.5);
+        TallyWords::dispatch('');
+        $this->artisan('queue:work', ['connection' => 'rosetta', '--queue' => 'words', '--once' => true]);
+        $this->artisan('queue:work', ['connection' => 'rosetta', '--queue' => 'words', '--once' => true, '--tries' => 1]);
+
+        $this->assertSame([['text' => 'one two', 'total' => 3.0, 'injected' => true]], TallyWords::$handled);
+        $this->assertSame(['There is nothing to count.'], TallyWords::$failed);
+        $this->assertSame(0, $this->queue()->size('words'));
     }
 
     public function test_handler_failed_hooks_receive_the_typed_job(): void

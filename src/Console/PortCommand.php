@@ -8,6 +8,7 @@ use InvalidArgumentException;
 use Laravel\AgentDetector\AgentDetector;
 use Rosetta\Contracts\PortableJob;
 use Rosetta\Porting\JobSource;
+use Rosetta\Porting\ParityTest;
 use Rosetta\Porting\PortPrompt;
 use Rosetta\Porting\TargetApp;
 
@@ -16,7 +17,8 @@ class PortCommand extends Command
     protected $signature = 'rosetta:port
         {job : The portable job class, such as FindDuplicateContacts or App\\Jobs\\FindDuplicateContacts}
         {app : The path to the Laravel Go or Laravel Rust app that will run it, such as ../go}
-        {--force : Overwrite the job\'s file in that app if it already exists}';
+        {--force : Overwrite the job\'s file in that app if it already exists}
+        {--parity-test : Also write a PHPUnit test comparing the PHP and the ported job, for the port to complete}';
 
     protected $description = 'Start moving a portable job to a Laravel Go or Rust app: write its struct there, and a prompt for your coding agent to port the logic';
 
@@ -61,7 +63,11 @@ class PortCommand extends Command
 
         $job = JobSource::read($class, $this->laravel->path());
         $root = $this->root($this->laravel->basePath(), $app->path);
-        $relative = fn (string $path) => $root !== '/' && str_starts_with($path, $root.'/') ? substr($path, strlen($root) + 1) : $path;
+        $relative = function (string $path) use ($root): string {
+            $path = (string) (realpath($path) ?: $path);
+
+            return $root !== '/' && str_starts_with($path, $root.'/') ? substr($path, strlen($root) + 1) : $path;
+        };
 
         $this->newLine();
         $this->components->twoColumnDetail('<fg=gray>Job</>', "{$job->name}, on the \"".($job->queue ?? 'default')."\" queue, to the {$app->label()} app");
@@ -78,11 +84,31 @@ class PortCommand extends Command
         $registered = $app->register($job);
         $this->components->twoColumnDetail('<fg=gray>Registered</>', $registered ? $relative($app->registryFile()) : '<fg=yellow>not done: register it yourself</>');
 
-        $prompt = (new PortPrompt($job, $app, $root, $registered, (string) config('app.timezone', 'UTC')))->render();
+        $parity = null;
+
+        if ($this->option('parity-test')) {
+            $parity = new ParityTest($job, $app, $this->laravel->basePath());
+            $wroteTest = $parity->writeTest();
+            $wroteConfig = $parity->writeConfig();
+            $this->components->twoColumnDetail('<fg=gray>Parity test</>', $relative($parity->path()).($wroteTest ? ' <fg=gray>(fill in its TODOs)</>' : ' <fg=gray>(kept: it exists)</>'));
+
+            if ($wroteConfig) {
+                $this->components->twoColumnDetail('<fg=gray>Wrote</>', $relative($parity->configPath()).' <fg=gray>(runs only the parity tests)</>');
+            }
+        }
+
+        $fixture = $this->laravel->basePath("tests/rosetta/{$job->name}.json");
+        $fixture = is_file($fixture) ? $fixture : null;
+
+        $prompt = (new PortPrompt($job, $app, $root, $registered, (string) config('app.timezone', 'UTC'), $fixture, $parity))->render();
         $promptFile = $this->savePrompt($job, $app, $prompt);
         $this->components->twoColumnDetail('<fg=gray>Prompt</>', $relative($promptFile).' <fg=gray>('.count($job->sources).' PHP files, '.count($job->tables).' tables)</>');
 
         $this->warnings($job, $app);
+
+        if ($parity?->defaultSuiteIncludesParity()) {
+            $this->components->warn('phpunit.xml runs every test under tests/, so `php artisan test` would also run the parity test, which needs the worker and test databases. List tests/Unit and tests/Feature there instead.');
+        }
         $this->newLine();
 
         if (($agent = $this->agent()) !== null) {

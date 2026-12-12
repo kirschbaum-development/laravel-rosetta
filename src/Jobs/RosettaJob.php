@@ -85,7 +85,7 @@ abstract class RosettaJob extends Job implements JobContract
             return;
         }
 
-        $this->instance = $this->container->make($definition->handler);
+        $this->instance = $this->handler($definition);
 
         $this->container->call([$this->instance, 'handle'], $this->parameters($definition));
 
@@ -115,7 +115,7 @@ abstract class RosettaJob extends Job implements JobContract
             return;
         }
 
-        $this->instance ??= $this->container->make($definition->handler);
+        $this->instance ??= $this->handler($definition);
 
         $this->container->call([$this->instance, 'failed'], [
             ...$this->parameters($definition),
@@ -123,6 +123,19 @@ abstract class RosettaJob extends Job implements JobContract
             'e' => $e,
             Throwable::class => $e,
         ]);
+    }
+
+    /**
+     * The object whose handle() runs the job: the job itself when its class
+     * handles itself (Rosetta::handleHere()), or a separate handler class.
+     */
+    protected function handler(JobDefinition $definition): object
+    {
+        if ($definition->handler === $definition->class && $this->typed instanceof PortableJob) {
+            return $this->typed;
+        }
+
+        return $this->container->make($definition->handler);
     }
 
     protected function hydrate(JobDefinition $definition): PortableJob|array

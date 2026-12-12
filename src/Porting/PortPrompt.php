@@ -12,6 +12,8 @@ final class PortPrompt
     /**
      * @param  string  $root  paths in the prompt are relative to this directory
      * @param  bool  $registered  whether rosetta:port registered the job in the target app
+     * @param  string|null  $fixture  the job's payload fixture in the PHP app, if it has one
+     * @param  ParityTest|null  $parity  the parity test rosetta:port wrote, with --parity-test
      */
     public function __construct(
         private readonly JobSource $job,
@@ -19,6 +21,8 @@ final class PortPrompt
         private readonly string $root,
         private readonly bool $registered,
         private readonly string $timezone,
+        private readonly ?string $fixture = null,
+        private readonly ?ParityTest $parity = null,
     ) {}
 
     public function render(): string
@@ -72,10 +76,20 @@ final class PortPrompt
             $steps[] = '**Use the same database,** as described under Database.';
         }
 
-        $steps[] = '**Verify:** `'.implode('` and `', $this->app->checks())."` pass in `{$appPath}`. If the job has pure logic, such as a calculation, add a focused test for it.";
+        $steps[] = '**Verify:** `'.implode('` and `', $this->app->checks())."` pass in `{$appPath}`. If the job has pure logic, such as a calculation, add a focused test for it. Take its expected values from running the PHP code (for example with `php artisan tinker`), not from reasoning about what the code should return.";
+
+        if ($this->fixture !== null) {
+            $steps[] = "**Test the payload:** `{$this->path($this->fixture)}` is a reviewed sample of what PHP sends. Add a {$lang} test that reads that file, decodes its `data` into the job, and checks each field's value. Don't copy the JSON into the test: read the file, so the test notices when PHP's payload changes.";
+        }
+
+        if ($this->parity !== null) {
+            $parityTest = $this->path($this->parity->path());
+            $phpApp = $this->path(dirname($this->parity->configPath()));
+            $steps[] = "**Complete the parity test** `{$parityTest}`, which `rosetta:port` wrote. It runs the PHP `handle()` and the {$lang} port and compares what they write. Fill in its TODOs: committed test data with at least one case whose right answer you know, test databases for every connection (ask the user which to use if you can't tell), and the comparison. Run it in `{$phpApp}` with `vendor/bin/phpunit -c phpunit.parity.xml` until it passes. Fix differences in the {$lang} code; don't hide them by ignoring columns.";
+        }
 
         if ($this->job->handles) {
-            $steps[] = "**Remove the PHP job's `handle()`".($this->job->fails ? ' and `failed()`' : '')."** in `{$phpFile}`, and the imports only they used: the job no longer runs in PHP. Keep its constructor, its constants and its traits. Don't delete other PHP classes; other code may use them.";
+            $steps[] = "**Keep the PHP job's `handle()`".($this->job->fails ? ' and `failed()`' : '')."** in `{$phpFile}`: they're the reference implementation. Parity tests compare against them, and `Rosetta::handleHere()` can run them as a fallback during the rollout. The user removes them once the port is trusted.";
         }
 
         $steps[] = '**Finish with a short summary:** the files you created or changed, and anything you weren\'t sure about.';
@@ -109,7 +123,7 @@ final class PortPrompt
         - `{$jobFile}`: {$stubParts}.
         {$registration}
 
-        **Don't change {$wire}.** They match the PHP class, and they're how the two apps agree on the job.{$this->policyNote()}
+        **Don't change {$wire}.** They match the PHP class, and they're how the two apps agree on the job.{$this->defaultsNote()}{$this->policyNote()}
 
         ## What to do
 
@@ -123,11 +137,11 @@ final class PortPrompt
         - **Same algorithm:** port it as written. Don't add concurrency, caching or shortcuts, and don't change thresholds or limits. The speed-up should come from {$lang} alone.
         - **PHP behaviors that differ in {$lang}:**
           - `intdiv()` truncates, integers overflow into floats, and `round()` rounds half away from zero.
-          - `strlen()`, `substr()` and `\$s[\$i]` work on bytes; the `mb_*` functions work on characters.
+          - `strlen()`, `substr()` and `\$s[\$i]` work on bytes; the `mb_*` functions work on characters. Reading `\$s[\$i]` past the end of a string, such as `\$name[0]` on an empty string, throws in Laravel, so the job fails: fail in the same cases.
           - PHP arrays keep insertion order; {$maps}.
           - `sort()` isn't stable, and `==` compares loosely.
           - `crc32()` returns an unsigned 32-bit value.
-          - `now()` and dates use the app's timezone, `{$this->timezone}`.
+          - `now()` and dates use the app's timezone, `{$this->timezone}`. Laravel PHP writes dates to the database in whole seconds (`Y-m-d H:i:s`): drop the fraction before writing, or the stored times won't match.
           - Floats PHP writes to the database are converted to text with 14 significant digits (PHP's `precision` setting): PHP stores `0.94738095238095` where {$lang} would store `0.9473809523809523`. Round to 14 significant digits before writing if the stored values must match PHP's exactly.{$this->fmaNote()}
         {$this->database()}
         ## The PHP code
@@ -191,6 +205,19 @@ final class PortPrompt
         return implode("\n\n", $blocks)."\n";
     }
 
+    private function defaultsNote(): string
+    {
+        foreach ($this->job->fields as $field) {
+            if ($field['optional'] && $field['default'] !== null) {
+                $where = $this->app->language === 'go' ? 'its `UnmarshalJSON`' : 'the `#[serde(default = …)]` functions';
+
+                return "\n\nThe job has optional parameters with defaults. A payload from an older or hand-written producer may leave them out, and PHP then uses the defaults, so {$where} fills them in the same way. Keep that.";
+            }
+        }
+
+        return '';
+    }
+
     private function fmaNote(): string
     {
         return $this->app->language === 'go'
@@ -226,7 +253,8 @@ final class PortPrompt
             return $path;
         }
 
-        $root = rtrim($this->root, DIRECTORY_SEPARATOR).DIRECTORY_SEPARATOR;
+        $path = (string) (realpath($path) ?: $path);
+        $root = rtrim((string) (realpath($this->root) ?: $this->root), DIRECTORY_SEPARATOR).DIRECTORY_SEPARATOR;
 
         return str_starts_with($path, $root) ? substr($path, strlen($root)) : $path;
     }

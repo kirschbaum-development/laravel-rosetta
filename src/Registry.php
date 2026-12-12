@@ -86,6 +86,17 @@ class Registry
         $this->register($definition->withHandler($handler));
     }
 
+    /**
+     * Let this app's portable worker run the job with the class's own
+     * handle() method, as an ordinary Laravel job would.
+     *
+     * @param  class-string<PortableJob>  $class
+     */
+    public function handleHere(string $class): void
+    {
+        $this->register(JobDefinition::fromClass($class, $class));
+    }
+
     public function find(string $name): ?JobDefinition
     {
         return $this->byName[$name] ?? null;

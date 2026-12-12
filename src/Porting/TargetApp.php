@@ -255,12 +255,63 @@ final class TargetApp
     {
         $lines = [];
 
+        $defaults = [];
+        $pointers = [];
+
         foreach ($fields as $field) {
             [$type, $comment] = $this->goType($field, $types, $imports);
-            $lines[] = "\t".Naming::go($field['key'])." {$type} `json:\"{$field['key']}\"`".($comment !== '' ? " // {$comment}" : '');
+            $goName = Naming::go($field['key']);
+            $lines[] = "\t{$goName} {$type} `json:\"{$field['key']}\"`".($comment !== '' ? " // {$comment}" : '');
+
+            if (($literal = $this->defaultLiteral($field, 'go')) === null) {
+                continue;
+            }
+
+            if (str_starts_with($type, '*')) {
+                // A nullable field with a default: Go needs a variable to point to.
+                $variable = lcfirst($goName);
+                $pointers[] = "\t{$variable} := ".substr($type, 1)."({$literal})";
+                $defaults[] = "{$goName}: &{$variable}";
+            } else {
+                $defaults[] = "{$goName}: {$literal}";
+            }
         }
 
-        return "type {$name} struct {\n".implode("\n", $lines).($lines === [] ? '' : "\n").'}';
+        $struct = "type {$name} struct {\n".implode("\n", $lines).($lines === [] ? '' : "\n").'}';
+
+        if ($defaults === []) {
+            return $struct;
+        }
+
+        $imports[] = '"encoding/json"';
+
+        return $struct."\n\n// UnmarshalJSON fills in the PHP constructor's defaults for fields a payload\n// leaves out, as PHP's fromPayload() does.\nfunc (v *{$name}) UnmarshalJSON(data []byte) error {\n\ttype plain {$name}\n".implode('', array_map(fn (string $line) => "{$line}\n", $pointers))."\tp := plain{".implode(', ', $defaults)."}\n\tif err := json.Unmarshal(data, &p); err != nil {\n\t\treturn err\n\t}\n\t*v = {$name}(p)\n\n\treturn nil\n}";
+    }
+
+    /**
+     * The PHP constructor's default for a field, as a Go or Rust literal, or
+     * null when the field has none that the stub can express.
+     *
+     * @param  array{name: string, key: string, type: ?string, nullable: bool, optional: bool, default: mixed}  $field
+     * @param  'go'|'rust'  $language
+     */
+    private function defaultLiteral(array $field, string $language): ?string
+    {
+        $default = $field['default'] instanceof BackedEnum ? $field['default']->value : $field['default'];
+
+        if (! $field['optional'] || $default === null) {
+            return null;
+        }
+
+        return match (true) {
+            is_bool($default) => $default ? 'true' : 'false',
+            is_int($default) && $field['type'] === 'float' => "{$default}.0",
+            is_int($default) => (string) $default,
+            is_float($default) => json_encode($default, JSON_PRESERVE_ZERO_FRACTION),
+            is_string($default) => json_encode($default, JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE).($language === 'rust' ? '.to_owned()' : ''),
+            $default === [] && $language === 'rust' => 'serde_json::json!([])',
+            default => null,
+        };
     }
 
     /**
@@ -272,7 +323,7 @@ final class TargetApp
     private function goType(array $field, array &$types, array &$imports): array
     {
         $type = $field['type'];
-        $comment = $field['optional'] && is_scalar($field['default']) ? 'PHP default: '.json_encode($field['default']) : '';
+        $comment = $field['optional'] && is_scalar($field['default']) ? 'PHP default: '.json_encode($field['default'], JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE | JSON_PRESERVE_ZERO_FRACTION) : '';
 
         $base = match (true) {
             $type === 'int' => 'int64',
@@ -334,6 +385,7 @@ final class TargetApp
     private function rustStruct(string $name, array $fields, array &$types, string $derive): string
     {
         $lines = [];
+        $functions = [];
 
         foreach ($fields as $field) {
             $type = $field['type'];
@@ -362,10 +414,21 @@ final class TargetApp
             }
 
             $optional = $field['nullable'] && $base !== 'serde_json::Value';
-            $lines[] = '    pub '.Naming::rustField($field['key']).': '.($optional ? "Option<{$base}>" : $base).',';
+            $fieldType = $optional ? "Option<{$base}>" : $base;
+
+            if (($literal = $this->defaultLiteral($field, 'rust')) !== null) {
+                $function = 'default_'.Str::snake($name).'_'.Str::snake($field['key']);
+                $lines[] = "    #[serde(default = \"{$function}\")]";
+                $functions[] = "fn {$function}() -> {$fieldType} {\n    ".($optional ? "Some({$literal})" : $literal)."\n}";
+            }
+
+            $lines[] = '    pub '.Naming::rustField($field['key']).": {$fieldType},";
         }
 
-        return "{$derive}\npub struct {$name} {\n".implode("\n", $lines).($lines === [] ? '' : "\n").'}';
+        $struct = "{$derive}\npub struct {$name} {\n".implode("\n", $lines).($lines === [] ? '' : "\n").'}';
+
+        // The PHP constructor's defaults, for fields a payload leaves out.
+        return $struct.implode('', array_map(fn (string $function) => "\n\n{$function}", $functions));
     }
 
     /**

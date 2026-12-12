@@ -71,6 +71,19 @@ class Rosetta
         $this->registry->handle($name, $handler);
     }
 
+    /**
+     * Let this app's portable worker (`php artisan queue:work rosetta`) run
+     * the job with its own handle() method. Use it to keep a PHP fallback
+     * while a job moves to Go or Rust: jobs sent to this app's queue run
+     * here, and jobs sent to the foreign app's queue run there.
+     *
+     * @param  class-string<PortableJob>  $class
+     */
+    public function handleHere(string $class): void
+    {
+        $this->registry->handleHere($class);
+    }
+
     public function registry(): Registry
     {
         return $this->registry;
