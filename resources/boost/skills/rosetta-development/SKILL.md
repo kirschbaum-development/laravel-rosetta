@@ -21,7 +21,7 @@ The payload on the queue:
 
 | Command | What it does |
 |---|---|
-| `php artisan rosetta:port {Job} {path-to-go-or-rust-app}` | Writes the job in the Go or Rust app (struct, name, retry policy, a handler that fails until ported), registers it there, and writes a prompt for porting the logic. Run by an agent, it ends by telling the agent to read that prompt. `--force` overwrites the job file. |
+| `php artisan rosetta:port {Job} {path-to-go-or-rust-app}` | Writes the job in the Go or Rust app (struct, name, PHP's defaults, retry policy, a handler that fails until ported), registers it there, and writes a prompt for porting the logic. Run by an agent, it ends by telling the agent to read that prompt. `--parity-test` also writes a parity test skeleton and `phpunit.parity.xml`. `--force` overwrites the job file. |
 | `php artisan rosetta:list` | Lists the PHP app's portable jobs (classes under `app/` that implement `PortableJob`, and jobs generated from contracts), with each one's name, class and queue. |
 | `php artisan rosetta:generate` | Generates every app's code from JSON contracts. Add `--check` in CI. Only for the contract workflow ([references/contracts.md](references/contracts.md)). |
 | `php artisan rosetta:table` | Creates the shared `jobs` table, only when the apps share a database queue instead of Redis. |
@@ -36,10 +36,10 @@ When the user asks to move a job, or to "set up Rosetta" for one, copy this chec
 - [ ] 3. Install rosetta/laravel in the PHP app
 - [ ] 4. Find or create the Go or Rust app
 - [ ] 5. Connect the two apps: Redis, the queue, databases
-- [ ] 6. Make the PHP job portable
+- [ ] 6. Make the PHP job portable, and pin its payload
 - [ ] 7. Run rosetta:port and port the logic
-- [ ] 8. Run it end to end and compare with the baseline
-- [ ] 9. Tell the user what changes in production
+- [ ] 8. Check the port: its tests, a parity test or an end-to-end run
+- [ ] 9. Tell the user what changes in production, and how to roll out
 ```
 
 **Ask the user only what the code can't tell you:**
@@ -74,11 +74,11 @@ An Eloquent model can't cross: pass its ID, and let the Go or Rust code load the
 
 ### 2. Record a baseline
 
-The port removes `handle()` from the PHP job, so first capture what the job does today:
+Capture what the job does today, before anything changes:
 - **Run it once:** on development data, through the PHP worker or `dispatch_sync`.
 - **Note its effects:** rows written, files produced, counts, or a checksum you can compute.
 
-You'll compare the Go or Rust run against this baseline.
+You'll compare the Go or Rust run against this baseline. The PHP `handle()` stays in place during the migration, so a parity test (step 8) can also compare the two automatically.
 
 **Ask first** if running the job has side effects outside the development environment, such as sending emails or charging customers.
 
@@ -143,16 +143,21 @@ Each item below is required. Missing any one of them means jobs are dispatched a
 **Rules:**
 - **Remove Laravel's queue traits.** Remove `Queueable` (or `Dispatchable`, `InteractsWithQueue` and `SerializesModels`). `Queueable` and `Portable` both define `dispatch()`, so keeping it is a fatal error.
 - **Leave the dispatch calls unchanged.** `->onQueue()`, `->delay()`, `->afterCommit()` and `->onConnection()` still work.
-- **Update tests that fake the queue.** `Queue::fake()` doesn't see portable jobs, so tests that assert the job was dispatched need `Rosetta::fake()` and `Rosetta::assertDispatched(FindDuplicateContacts::class)`.
+- **Keep `handle()` and `failed()`.** They're the reference the port is compared with, and a fallback during the rollout (step 9). The worker never runs them in PHP unless the app opts in with `Rosetta::handleHere()`.
+- **Update tests that fake the queue.** `Queue::fake()` doesn't see portable jobs, so tests that assert the job was dispatched need `Rosetta::fake()`, then `Rosetta::assertDispatchedOn('go', FindDuplicateContacts::class)` and `Rosetta::assertDispatchedWithPayload(FindDuplicateContacts::class, ['run_id' => 42])`.
+- **Pin the payload.** Add a test with `Rosetta\Testing\PayloadFixtures::assertMatches(new FindDuplicateContacts(runId: 42), base_path('tests/rosetta/find-duplicate-contacts.json'))`. Its first run writes the fixture and fails: show the file to the user to review, then run it again. `rosetta:port` then asks for a Go test that reads the same file.
 
 ### 7. Run `rosetta:port` and port the logic
 
 ```bash
-php artisan rosetta:port FindDuplicateContacts ../go
+php artisan rosetta:port FindDuplicateContacts ../go --parity-test
 ```
+
+Use `--parity-test` when the project can run one: Redis, and test databases for every connection the job uses. Ask the user which test databases to use if you can't tell. Leave it out for a quick port, and say so in your summary.
 
 The command writes the job's file in the target app and registers the job there (in `jobs.All` for Go, in `src/jobs/mod.rs` and `src/lib.rs` for Rust). That file holds:
 - the struct, with the name and JSON fields the PHP class uses
+- the PHP constructor's defaults, for payloads that leave an optional field out
 - the retry policy, from `$tries`, `$timeout`, `$backoff` and `$maxExceptions`
 - a handler that fails with "not ported yet"
 
@@ -162,16 +167,30 @@ It also writes `storage/rosetta/port-{job}-{go|rust}.md` and ends with **"Next, 
 - **Keep the wire format.** Don't change the struct's fields, its `json` tags, the job's name or its retry options. They're the contract with PHP.
 - **Port faithfully,** step by step. Keep the same algorithm and don't add concurrency, so that the results can be compared with the baseline.
 - **Don't run `rosetta:port --force` after porting.** It would overwrite the ported file.
+- **Keep the PHP `handle()`.** The prompt asks for this too.
 
-### 8. Run it end to end
+### 8. Check the port
 
 1. **Build and test the target app:**
    - Go: `go vet ./...`, `go build ./...`, `go test ./...`
    - Rust: `cargo clippy`, `cargo test`
-2. **Start its worker:** `laravel queue:work redis` in the app's directory. `laravel dev` also starts a worker, on `QUEUE_CONNECTION`.
-3. **Dispatch the job from PHP the usual way.** The worker logs `find-duplicate-contacts  1.2s`.
-4. **Compare the result with the baseline from step 2.** Floats can differ in the 15th significant digit: PHP stores them with 14. The porting prompt explains how to match exactly, if the user needs that.
-5. **If the job fails,** run `laravel queue:failed` in the target app to see why.
+
+   The port's own tests must take their expected values from running the PHP code (for example in `php artisan tinker`), not from reasoning about it.
+2. **Run the parity test,** if you wrote one: complete its TODOs, then run `vendor/bin/phpunit -c phpunit.parity.xml` in the PHP app until it passes.
+   - **Test data:** committed, in test databases, with one case whose right answer you know.
+   - **Comparison:** what both versions wrote, ignoring only generated IDs and durations.
+   - **A failure case** too.
+
+   Fix differences in the Go or Rust code; never hide them by ignoring a column. The helpers are `Rosetta\Testing\PhpWorker::run($job)` (the PHP `handle()`, as a worker runs it) and `Rosetta\Testing\ForeignWorker::go($path)` or `::rust($path)` (the real worker, run from an empty directory with only the environment the test passes it). See the package README's Testing section.
+3. **Without a parity test, run it end to end by hand:**
+   1. Start the target's worker: `laravel queue:work redis` in the app's directory.
+   2. Dispatch the job from PHP the usual way. The worker logs `find-duplicate-contacts  1.2s`.
+   3. Compare the result with the baseline from step 2.
+4. **If the job fails,** run `laravel queue:failed` in the target app to see why.
+
+**Common differences, which the prompt explains how to match:**
+- **Floats:** PHP stores them in the database with 14 significant digits, so they can differ in the 15th.
+- **Timestamps:** Laravel PHP writes them in whole seconds.
 
 **When nothing happens,** look at the queue:
 - `redis-cli -n <REDIS_DB> lrange 'queues:{<queue>}' 0 -1` lists the waiting jobs.
@@ -183,6 +202,13 @@ It also writes `storage/rosetta/port-{job}-{go|rust}.md` and ends with **"Next, 
 - **Deploy in order:** the Go or Rust worker first, then the PHP change. Jobs sent earlier wait in Redis until a worker reads their queue.
 - **Configure production:** the same Redis server, `REDIS_DB` and database credentials in both apps.
 - **Know where failures go:** retries and failed jobs now live in the Go or Rust app (`laravel queue:failed`, `queue:retry`), not in PHP or Horizon.
+- **Roll out gradually, for a job that matters:**
+  1. Register `Rosetta::handleHere(FindDuplicateContacts::class)` in a service provider, and run `php artisan queue:work rosetta --queue=php`.
+  2. Route each dispatch with `->onQueue(...)`: `'go'` for a small share, by feature flag or percentage, and `'php'` for the rest.
+  3. Watch failures, queue age and results, then grow the share.
+
+  Never re-run a job in PHP automatically because the worker failed: it may have written part of its results.
+- **Retire the PHP version** once the rollback window closes: delete `handle()`, `failed()` and the parity tests. Keep the payload fixture and the port's tests.
 
 ## Troubleshooting
 
@@ -195,6 +221,9 @@ It also writes `storage/rosetta/port-{job}-{go|rust}.md` and ends with **"Next, 
 | The job times out after 60 seconds | Go and Rust read the timeout from `JobOptions` or `#[job(timeout)]`, not from PHP. |
 | PHP fatal error: `dispatch` collision | The class still uses Laravel's `Queueable` or `Dispatchable` next to `Portable`. |
 | `LogicException`: the parameter can't cross languages | A constructor parameter has an unsupported type. See step 1. |
+| A parity test says `unfinished` | The worker left the job on its queue: a retry waiting for its backoff, a job name the worker doesn't know, or a Redis setting overridden in `environment()`. The message includes the worker's output. |
+| A parity test can't see its rows in the worker | The test wrote them inside a transaction (`RefreshDatabase`, `DatabaseTransactions`), or `environment()` points the worker at another database. `ForeignWorker` refuses an open transaction on the connections passed to `sharing()`. |
+| A parity test fails on `started_at` or a float column | Fractional seconds, or a float stored with more than 14 digits. Match PHP in the port (the prompt explains how); don't ignore the column. |
 
 ## Many shared jobs
 
