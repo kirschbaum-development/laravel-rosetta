@@ -203,9 +203,10 @@ It also writes `storage/rosetta/port-{job}-{go|rust}.md` and ends with **"Next, 
 - **Configure production:** the same Redis server, `REDIS_DB` and database credentials in both apps.
 - **Know where failures go:** retries and failed jobs now live in the Go or Rust app (`laravel queue:failed`, `queue:retry`), not in PHP or Horizon.
 - **Roll out gradually, for a job that matters:**
-  1. Register `Rosetta::handleHere(FindDuplicateContacts::class)` in a service provider, and run `php artisan queue:work rosetta --queue=php`.
-  2. Route each dispatch with `->onQueue(...)`: `'go'` for a small share, by feature flag or percentage, and `'php'` for the rest.
-  3. Watch failures, queue age and results, then grow the share.
+  1. Register `Rosetta::handleHere(FindDuplicateContacts::class)` in a service provider. Check the PHP retry policy with `php artisan rosetta:list`.
+  2. Set `ROSETTA_RETRY_AFTER` several seconds above the longest PHP job or worker timeout (for a 600-second timeout, use 630). PHP doesn't automatically renew its reservation. For a custom connection, set its `retry_after` instead. Make repeated attempts safe.
+  3. Run `php artisan queue:work rosetta --queue=php`. Route each dispatch with `->onQueue(...)`: `'go'` for a small share, by feature flag or percentage, and `'php'` for the rest.
+  4. Watch failures, queue age and results, then grow the share.
 
   Never re-run a job in PHP automatically because the worker failed: it may have written part of its results.
 - **Retire the PHP version** once the rollback window closes: delete `handle()`, `failed()` and the parity tests. Keep the payload fixture and the port's tests.

@@ -1,0 +1,122 @@
+name: Interoperability
+
+on:
+  push:
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: interop-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  go:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: examples/contacts/apps/go
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: examples/contacts/apps/go/go.mod
+          cache-dependency-path: |
+            examples/contacts/apps/go/go.sum
+            tests/Interop/go/go.sum
+      - run: go test $(go list ./... | grep -v /tests/)
+      - run: go build -mod=readonly -o "$RUNNER_TEMP/worker-go" .
+      - run: go build -mod=readonly -o "$RUNNER_TEMP/probe-go" .
+        working-directory: tests/Interop/go
+      - uses: actions/upload-artifact@v4
+        with:
+          name: go
+          path: |
+            ${{ runner.temp }}/worker-go
+            ${{ runner.temp }}/probe-go
+          retention-days: 1
+
+  rust:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: examples/contacts/apps/rust
+    env:
+      CARGO_TARGET_DIR: ${{ github.workspace }}/target
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: |
+            examples/contacts/apps/rust -> ../../../target
+            tests/Interop/rust -> ../../../target
+      - run: cargo test --locked --release --lib
+      - run: cargo build --locked --release
+      - run: cargo build --locked --release
+        working-directory: tests/Interop/rust
+      - uses: actions/upload-artifact@v4
+        with:
+          name: rust
+          path: |
+            target/release/rust-app
+            target/release/rosetta-interop
+          retention-days: 1
+
+  conformance:
+    needs: [go, rust]
+    runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:17
+        env:
+          POSTGRES_HOST_AUTH_METHOD: trust
+        ports: ['5432:5432']
+        options: --health-cmd pg_isready --health-interval 5s --health-retries 10
+      redis:
+        image: redis:7
+        ports: ['6379:6379']
+    env:
+      ROSETTA_WORKER_GO: ${{ github.workspace }}/workers/worker-go
+      ROSETTA_WORKER_RUST: ${{ github.workspace }}/workers/rust-app
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          merge-multiple: true
+          path: workers
+      - run: chmod +x workers/*
+      - run: mv workers/rosetta-interop workers/probe-rust
+      - uses: shivammathur/setup-php@v2
+        with:
+          php-version: '8.5'
+          extensions: redis, pdo_pgsql
+          coverage: none
+      - run: composer install --no-interaction --no-progress --prefer-dist
+      - name: Exchange jobs in both directions on Redis and PostgreSQL
+        env:
+          REDIS_URL: redis://127.0.0.1:6379
+        run: |
+          for lang in go rust; do
+            createdb -h 127.0.0.1 -U postgres "interop_${lang}_test"
+            export DATABASE_URL="postgres://postgres@127.0.0.1/interop_${lang}_test"
+            export ROSETTA_PROBE="$PWD/workers/probe-$lang"
+            vendor/bin/phpunit tests/Interop/TransportTest.php --fail-on-empty-test-suite
+          done
+      - name: Prepare disposable worker databases
+        working-directory: ${{ runner.temp }}
+        run: |
+          for db in rosetta_crm_test rosetta_go_test rosetta_rust_test; do
+            createdb -h 127.0.0.1 -U postgres "$db"
+          done
+          DATABASE_URL=postgres://postgres@127.0.0.1/rosetta_go_test "$ROSETTA_WORKER_GO" migrate --force
+          DATABASE_URL=postgres://postgres@127.0.0.1/rosetta_rust_test "$ROSETTA_WORKER_RUST" migrate --force
+      - name: Compare PHP, Go and Rust results on success and failure
+        working-directory: examples/contacts/apps/php
+        run: |
+          composer install --no-interaction --no-progress --prefer-dist
+          cp .env.example .env
+          php artisan key:generate
+          vendor/bin/phpunit -c phpunit.parity.xml --fail-on-empty-test-suite --fail-on-skipped
