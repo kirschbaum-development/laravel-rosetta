@@ -10,6 +10,7 @@ use PhpToken;
 use ReflectionClass;
 use Rosetta\Contracts\PortableData;
 use Rosetta\Contracts\PortableJob;
+use Rosetta\JobDefinition;
 use Rosetta\Support\Field;
 use Rosetta\Support\PayloadMapper;
 use Throwable;
@@ -53,6 +54,7 @@ final class JobSource
     public static function read(string $class, string $appPath): self
     {
         $reflection = new ReflectionClass($class);
+        $definition = JobDefinition::fromClass($class);
         [$sources, $truncated] = self::sources($class, realpath($appPath) ?: $appPath);
         $code = implode("\n", array_map(fn (string $file) => (string) file_get_contents($file), $sources));
         [$connections, $tables] = self::database($code, array_keys($sources));
@@ -60,8 +62,8 @@ final class JobSource
         return new self(
             class: $class,
             file: (string) $reflection->getFileName(),
-            name: $class::jobName(),
-            queue: defined("{$class}::QUEUE") ? constant("{$class}::QUEUE") : null,
+            name: $definition->name,
+            queue: $definition->queue,
             fields: PayloadMapper::describe($class),
             sources: $sources,
             truncated: $truncated,
@@ -69,34 +71,13 @@ final class JobSource
             fails: $reflection->hasMethod('failed') && $reflection->getMethod('failed')->class === $class,
             connections: $connections,
             tables: $tables,
-            policy: self::policy($reflection),
+            policy: array_filter([
+                'tries' => $definition->tries,
+                'timeout' => $definition->timeout,
+                'maxExceptions' => $definition->maxErrors,
+                'backoff' => $definition->backoff,
+            ], static fn ($value) => $value !== null && $value !== []),
         );
-    }
-
-    /**
-     * The retry policy Laravel reads from the job's properties. Laravel Go and
-     * Rust don't read it from the payload: the consuming app declares it.
-     *
-     * @return array{tries?: int, timeout?: int, backoff?: list<int>, maxExceptions?: int}
-     */
-    private static function policy(ReflectionClass $class): array
-    {
-        $defaults = $class->getDefaultProperties();
-        $policy = [];
-
-        foreach (['tries', 'timeout', 'maxExceptions'] as $name) {
-            if (is_int($defaults[$name] ?? null)) {
-                $policy[$name] = $defaults[$name];
-            }
-        }
-
-        $backoff = $defaults['backoff'] ?? null;
-
-        if (is_int($backoff) || (is_array($backoff) && $backoff !== [] && array_is_list($backoff) && array_filter($backoff, 'is_int') === $backoff)) {
-            $policy['backoff'] = array_values((array) $backoff);
-        }
-
-        return $policy;
     }
 
     public function shortName(): string

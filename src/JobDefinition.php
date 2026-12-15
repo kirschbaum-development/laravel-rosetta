@@ -2,6 +2,7 @@
 
 namespace Rosetta;
 
+use ReflectionClass;
 use Rosetta\Contracts\PortableJob;
 
 /**
@@ -53,9 +54,8 @@ final class JobDefinition
     }
 
     /**
-     * Read a definition from a generated job class: its NAME, its QUEUE, and
-     * (for jobs this app consumes) its TRIES, BACKOFF, TIMEOUT, RETRY_FOR, and
-     * MAX_ERRORS constants.
+     * Generated constants take precedence over Laravel property defaults.
+     * Resolve only class metadata: neither registration nor porting has a job instance.
      *
      * @param  class-string<PortableJob>  $class
      * @param  class-string|null  $handler
@@ -63,6 +63,15 @@ final class JobDefinition
     public static function fromClass(string $class, ?string $handler = null): self
     {
         $constant = fn (string $name, mixed $default = null) => defined("{$class}::{$name}") ? constant("{$class}::{$name}") : $default;
+        $defaults = (new ReflectionClass($class))->getDefaultProperties();
+        $integer = fn (string $name) => is_int($defaults[$name] ?? null) ? $defaults[$name] : null;
+        $backoff = $defaults['backoff'] ?? [];
+
+        if (is_int($backoff)) {
+            $backoff = [$backoff];
+        } elseif (! is_array($backoff) || ! array_is_list($backoff) || array_filter($backoff, 'is_int') !== $backoff) {
+            $backoff = [];
+        }
 
         return new self(
             name: $class::jobName(),
@@ -72,11 +81,11 @@ final class JobDefinition
             connection: $constant('CONNECTION'),
             handledHere: $handler !== null,
             handler: $handler,
-            tries: $constant('TRIES'),
-            backoff: array_values((array) $constant('BACKOFF', [])),
-            timeout: $constant('TIMEOUT'),
+            tries: $constant('TRIES', $integer('tries')),
+            backoff: array_values((array) $constant('BACKOFF', $backoff)),
+            timeout: $constant('TIMEOUT', $integer('timeout')),
             retryFor: $constant('RETRY_FOR'),
-            maxErrors: $constant('MAX_ERRORS'),
+            maxErrors: $constant('MAX_ERRORS', $integer('maxExceptions')),
         );
     }
 

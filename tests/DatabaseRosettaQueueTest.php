@@ -7,8 +7,10 @@ use Illuminate\Support\Facades\Queue;
 use Rosetta\JobDefinition;
 use Rosetta\Payload;
 use Rosetta\Queue\DatabaseRosettaQueue;
+use Rosetta\Tests\Fixtures\Data\Channel;
 use Rosetta\Tests\Fixtures\Handlers\ProcessThingHandler;
 use Rosetta\Tests\Fixtures\Jobs\ProcessThing;
+use Rosetta\Tests\Fixtures\Jobs\ScoreContact;
 
 class DatabaseRosettaQueueTest extends TestCase
 {
@@ -34,6 +36,18 @@ class DatabaseRosettaQueueTest extends TestCase
     protected function queue(): DatabaseRosettaQueue
     {
         return Queue::connection('rosetta-database');
+    }
+
+    public function test_php_fallback_exposes_the_ported_jobs_retry_policy_to_laravel(): void
+    {
+        $this->registry()->handleHere(ScoreContact::class);
+        ScoreContact::dispatch(contactId: 1, channel: Channel::Email)->onConnection('rosetta-database')->send();
+
+        $job = $this->queue()->pop('go');
+        $this->assertSame(3, $job->maxTries());
+        $this->assertSame(120, $job->timeout());
+        $this->assertSame('5,30', $job->backoff());
+        $this->assertNull($job->maxExceptions());
     }
 
     public function test_rows_match_go_and_rust(): void
