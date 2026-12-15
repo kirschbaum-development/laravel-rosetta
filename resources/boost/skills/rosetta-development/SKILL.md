@@ -35,7 +35,7 @@ When the user asks to move a job, or to "set up Rosetta" for one, copy this chec
 - [ ] 2. Record a baseline from the PHP job
 - [ ] 3. Install rosetta/laravel in the PHP app
 - [ ] 4. Find or create the Go or Rust app
-- [ ] 5. Connect the two apps: Redis, the queue, databases
+- [ ] 5. Connect the apps through Redis or a shared database queue
 - [ ] 6. Make the PHP job portable, and pin its payload
 - [ ] 7. Run rosetta:port and port the logic
 - [ ] 8. Check the port: its tests, a parity test or an end-to-end run
@@ -53,7 +53,7 @@ When the user asks to move a job, or to "set up Rosetta" for one, copy this chec
 Read the job's `handle()` and everything it calls. If the job doesn't fit, stop, and explain what would have to change first.
 
 **Fit:**
-- **Good fits:** work that's slow in PHP itself, such as calculations, parsing, matching and transforming data.
+- **Good fits:** work that's slow in PHP itself, such as calculations, parsing, matching and transforming data. If the user wants a recommendation, start with one job where profiling shows CPU time dominates. Measure it on the same inputs before suggesting another port.
 - **Poor fits:** jobs that spend their time waiting on I/O, and jobs built on PHP-only libraries. Moving them won't make them faster, or the library has no equivalent.
 
 **Constructor:** each parameter becomes a JSON field, so it must have one of these types:
@@ -93,7 +93,7 @@ composer require rosetta/laravel:dev-main
 
 If GitHub returns 403 or 404, check that Composer has read access to the repository. It can use different credentials from Git or the GitHub CLI. Ask the user to configure access if necessary.
 
-Rosetta reuses the app's default Redis connection without its key prefix, because Go and Rust don't prefix queue keys. It defines a `rosetta` queue connection for portable jobs. Check that the install works with `php artisan list rosetta`: it should show the `rosetta:*` commands.
+Check the install with `php artisan list rosetta`: it should show the `rosetta:*` commands. Leave PHP's regular `QUEUE_CONNECTION` in place for PHP-only jobs.
 
 ### 4. Find or create the Go or Rust app
 
@@ -105,18 +105,18 @@ Rosetta reuses the app's default Redis connection without its key prefix, becaus
 
 ### 5. Connect the two apps
 
-Each item below is required. Missing any one of them means jobs are dispatched and never run, with no error anywhere.
+Check the job's `CONNECTION` and PHP's `ROSETTA_CONNECTION`. Use the project's chosen queue backend. If it's unclear which to use, ask.
 
-- **The same Redis server and database:**
-  - The Go or Rust app reads `REDIS_URL` and `REDIS_DB`.
-  - The PHP app reads `REDIS_URL`, or `REDIS_HOST`, `REDIS_PORT` and `REDIS_PASSWORD`, plus `REDIS_DB`.
-  - A new app defaults to `REDIS_DB=0`.
-- **Its own queue:** in the Go or Rust `.env`, set `QUEUE_CONNECTION=redis` (a new app defaults to `database`). Also set `REDIS_QUEUE=<queue>`, the queue the PHP job will name in step 6, such as `go`.
+- **Redis** (Rosetta's default): the `rosetta` queue connection reuses PHP's default Redis connection without its key prefix. Match the Redis server and `REDIS_DB` in both apps. In the worker set `QUEUE_CONNECTION=redis`, `REDIS_URL` and `REDIS_QUEUE=<queue>`.
+- **Shared database**: follow `docs/queues.md#database` in the package. In PHP set `ROSETTA_CONNECTION=rosetta-database`, `ROSETTA_DB_CONNECTION` and `ROSETTA_DB_TABLE`. Use a portable table, separate from Laravel PHP's native `jobs` table. In the worker set `QUEUE_CONNECTION=database`, `DB_QUEUE_CONNECTION`, `DB_QUEUE_TABLE` and `DB_QUEUE=<queue>`. Both apps must reach the same table.
+
+For either backend:
+
 - **Only that queue:** one app per queue. Go and Rust fail jobs whose names they don't know, so never point their worker at a queue that PHP or another app also uses.
 - **The databases the job uses:** add a connection to the PHP app's database, with the same name as in PHP, such as `crm`. The snippets are in the reference for each language. The PHP app keeps owning those tables, so don't add migrations for them.
 - **Its own database, then migrated:** a new app's `DATABASE_URL` points at a PostgreSQL database named `laravel`, which may already belong to another project. Before you run `laravel migrate` or the app's tests, point `DATABASE_URL` at a database of its own; ask the user which one. Then run `laravel migrate`. That database holds the app's `failed_jobs` table, and its tests create `<database>_test_N` copies of it.
 
-`rosetta:port` checks the queue name, `QUEUE_CONNECTION` and `REDIS_DB`, and warns when they don't match.
+`rosetta:port` checks the worker's queue name and `QUEUE_CONNECTION`, plus `REDIS_DB` for Redis. Confirm the actual server and database table yourself.
 
 ### 6. Make the PHP job portable
 
@@ -132,7 +132,7 @@ Each item below is required. Missing any one of them means jobs are dispatched a
 -    use Queueable;
 +    use Portable;
 +
-+    public const QUEUE = 'go';    // the Go or Rust app's REDIS_QUEUE
++    public const QUEUE = 'go';    // the worker's REDIS_QUEUE or DB_QUEUE
 
      public $tries = 1;            // keep: rosetta:port copies the retry policy
      public $timeout = 600;
@@ -158,7 +158,7 @@ Each item below is required. Missing any one of them means jobs are dispatched a
 php artisan rosetta:port FindDuplicateContacts ../go --parity-test
 ```
 
-Substitute the selected job and worker app path (`../rust` or `../go`, for example). Use `--parity-test` with a disposable Redis instance and migrated test databases, including the worker's own database. Ask which test services to use if you can't tell. If you can't run a parity test, explain what's missing and what you could verify.
+Substitute the selected job and worker app path (`../rust` or `../go`, for example). The optional `--parity-test` helper uses disposable Redis even when production uses database queues. Use migrated test databases, including the worker's own database. Ask which test services to use if you can't tell. Without test Redis, omit the flag and compare the real worker against PHP on an isolated queue as described below.
 
 The command writes the job's file in the target app and registers the job there (in `jobs.All` for Go, in `src/jobs/mod.rs` and `src/lib.rs` for Rust). That file holds:
 - the struct, with the name and JSON fields the PHP class uses
@@ -188,7 +188,7 @@ It also writes `storage/rosetta/port-{job}-{go|rust}.md` and ends with **"Next, 
 
     Fix differences in the Go or Rust code; never hide them by ignoring a column. Compare `Rosetta\Testing\PhpWorker::run($job)` with `Rosetta\Testing\ForeignWorker::rust($path)` or `::go($path)`. The real worker starts in an empty directory by default. Pass its test `DATABASE_URL` and any other database URLs through `->environment([...])`; it won't read the worker app's `.env`. See `docs/testing.md` in the Rosetta package.
 3. **Without a parity test, run it end to end by hand:**
-   1. Start the target's worker: `laravel queue:work redis` in the app's directory.
+   1. Start the target's worker on the isolated test queue: `laravel queue:work redis` or `laravel queue:work database` in the app's directory.
    2. Dispatch the job from PHP the usual way. The worker logs `find-duplicate-contacts  1.2s`.
    3. Compare the result with the baseline from step 2.
 4. **If the job fails,** run `laravel queue:failed` in the target app to see why.
@@ -197,20 +197,20 @@ It also writes `storage/rosetta/port-{job}-{go|rust}.md` and ends with **"Next, 
 - **Floats:** PHP stores them in the database with 14 significant digits, so they can differ in the 15th.
 - **Timestamps:** Laravel PHP writes them in whole seconds.
 
-**When nothing happens,** look at the queue:
+**When nothing happens,** check the queue name and shared table on database queues. For Redis, inspect the configured server:
 - `redis-cli -n <REDIS_DB> lrange 'queues:{<queue>}' 0 -1` lists the waiting jobs.
 - `HGETALL 'queues:{<queue>}:payloads'` shows their payloads.
 
 ### 9. Tell the user what changes in production
 
-- **Run a new worker.** Deploy the Go or Rust app's worker (`./app queue:work redis` for Go, or the release binary for Rust), and supervise it like any queue worker.
-- **Deploy in order:** the Go or Rust worker first, then the PHP change. Jobs sent earlier wait in Redis until a worker reads their queue.
-- **Configure production:** the same Redis server, `REDIS_DB` and database credentials in both apps.
+- **Run a new worker.** Use the worker binary with `queue:work redis` or `queue:work database` and supervise it like any queue worker.
+- **Deploy in order:** the Go or Rust worker first, then the PHP change. Drain existing serialized PHP jobs with a compatible PHP worker.
+- **Configure production:** confirm both apps use the same Redis server and `REDIS_DB` or the same portable database table.
 - **Know where failures go:** retries and failed jobs now live in the Go or Rust app (`laravel queue:failed`, `queue:retry`), not in PHP or Horizon.
 - **Roll out gradually, for a job that matters:**
   1. Register `Rosetta::handleHere(FindDuplicateContacts::class)` in a service provider. Check the PHP retry policy with `php artisan rosetta:list`.
   2. Set `ROSETTA_RETRY_AFTER` several seconds above the longest PHP job or worker timeout (for a 600-second timeout, use 630). PHP doesn't automatically renew its reservation. For a custom connection, set its `retry_after` instead. Make repeated attempts safe.
-  3. Run `php artisan queue:work rosetta --queue=php`. Route each dispatch with `->onQueue(...)`: `'go'` for a small share, by feature flag or percentage, and `'php'` for the rest.
+   3. Run `php artisan queue:work rosetta --queue=php` (use `rosetta-database` for a shared table). Route each dispatch with `->onQueue(...)`: the target worker's queue for a small share, by feature flag or percentage, and `'php'` for the rest.
   4. Watch failures, queue age and results, then grow the share.
 
    To roll back, route new dispatches to `'php'`. Account for pending jobs and retries on the other queue separately. Never re-run a job in PHP automatically because the worker failed: it may have written part of its results.

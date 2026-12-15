@@ -105,7 +105,7 @@ Rosetta ships a [Laravel Boost](https://laravel.com/docs/boost) skill, `rosetta-
 2. **Records a baseline** from the PHP job.
 3. **Installs Rosetta.**
 4. **Finds the Go or Rust app, or creates one** with `laravel new --go` or `--rust`. The skill has the Laravel CLI's requirements, and the steps to configure a new app.
-5. **Connects the apps:** Redis, the queue and the databases the job uses.
+5. **Connects the apps:** a dedicated queue on Redis or a shared database, plus any business data the job uses.
 6. **Makes the PHP job portable.**
 7. **Runs `rosetta:port` and ports the logic,** keeping the PHP `handle()` as the reference. It uses `--parity-test` when the project can run parity tests.
 8. **Checks the port:** the port's own tests, a payload fixture, and a parity test or an end-to-end run compared with the baseline.

@@ -19,7 +19,7 @@ Once several jobs are shared, or a job is new, describe each job once as a JSON 
 }
 ```
 
-An app's name is also its queue: each job goes to its consumer's queue. Set each Go or Rust app's `REDIS_QUEUE` to its name.
+An app's name is also its queue: each job goes to its consumer's queue. Set each Go or Rust app's `REDIS_QUEUE` (Redis) or `DB_QUEUE` (shared database) to its name.
 
 **`contracts/jobs/{job}.json`** holds one job: its stable name, its PHP class name, the app that runs it, that app's retry policy, and a JSON Schema for its data.
 

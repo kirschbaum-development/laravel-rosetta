@@ -9,8 +9,9 @@ return [
     |
     | The queue connection portable jobs are dispatched to. Rosetta defines a
     | "rosetta" connection on your default Redis connection (without its key
-    | prefix), so no queue configuration is needed. Every app in the monorepo
-    | must use the same REDIS_URL and REDIS_DB.
+    | prefix). For Redis, the producer and worker share a Redis server and
+    | logical database. For a shared database queue, set ROSETTA_CONNECTION
+    | to "rosetta-database" and configure the database connection below.
     |
     */
 

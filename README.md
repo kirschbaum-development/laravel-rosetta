@@ -1,8 +1,10 @@
 ![Rosetta by Kirschbaum](screenshots/rosetta.png)
 
-# Run a Laravel PHP job in Go or Rust
+# Run a Laravel PHP job in Laravel Rust or Laravel Go
 
-Keep your PHP dispatch call and your existing Redis or database queue. Rosetta writes the JSON jobs that Laravel Go and Laravel Rust already understand. Their stock workers run the jobs, and PHP can consume jobs sent the other way. Install Rosetta only in PHP.
+**Start with one CPU-heavy job.** If it spends most of its time comparing names, parsing data or doing calculations, try it in Laravel Rust or Laravel Go. Measure the gain on your own data. Jobs that mostly wait on an API or database query can stay in PHP.
+
+Keep dispatching from PHP. Rosetta sends JSON jobs through [Redis](docs/queues.md#redis) or a [shared database queue](docs/queues.md#database). The standard Laravel Rust and Laravel Go workers can run them, and PHP can consume jobs sent the other way. Install Rosetta only in PHP.
 
 ## Onboard your agent
 
@@ -26,14 +28,14 @@ In the [contacts example](examples/contacts/README.md), a CRM checks 20,000 cont
 | Worker | Matching time | Duplicates found | Checksum |
 | --- | ---: | ---: | ---: |
 | PHP | 86.47 s | 181,231 | 892659851 |
-| Go | 2.86 s | 181,231 | 892659851 |
 | Rust | 2.92 s | 181,231 | 892659851 |
+| Go | 2.86 s | 181,231 | 892659851 |
 
-One run per worker on an Apple M2 Max (PHP 8.5.13, Go 1.27.0, Rust 1.100.1 release build). Timings exclude queue wait and database reads and writes. [Reproduce the benchmark](examples/contacts/README.md#benchmark) or [check parity](docs/testing.md#parity-tests) on your own data. Jobs that mostly wait for a database or API may see little improvement.
+One run per worker on an Apple M2 Max (PHP 8.5.13, Rust 1.100.1 release build, Go 1.27.0). Timings exclude queue wait and database reads and writes. [Reproduce the benchmark](examples/contacts/README.md#benchmark) or [check parity](docs/testing.md#parity-tests) on your own data.
 
 ## Move your first job
 
-You'll need PHP 8.3+, Laravel 12 or 13, Composer, Redis with PhpRedis, and a Laravel Go or Rust app. This walkthrough uses sibling directories `apps/php` and `apps/go`. [Set up a worker app](docs/migration.md#prepare-the-worker) or [use a database instead of Redis](docs/queues.md#database).
+You'll need PHP 8.3+, Laravel 12 or 13, Composer and a [Laravel Rust or Laravel Go app](docs/migration.md#prepare-the-worker). Choose **Redis with PhpRedis** or a **[shared database queue](docs/queues.md#database)** with a portable jobs table. This walkthrough uses Redis and sibling directories `apps/php` and `apps/go`.
 
 **1. Install in the PHP app.** To use the development branch from GitHub:
 

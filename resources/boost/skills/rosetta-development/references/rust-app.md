@@ -16,7 +16,9 @@
 
 ## Connect it
 
-**`.env`:** a new app defaults to `QUEUE_CONNECTION=database`, `REDIS_DB=0` and `REDIS_QUEUE=default`. Change them:
+**Shared database queue:** keep `QUEUE_CONNECTION=database`, set `DB_QUEUE=rust` and configure the shared portable table as described in the package's `docs/queues.md#database`.
+
+**Redis queue:** use these `.env` settings instead:
 
 ```ini
 QUEUE_CONNECTION=redis
@@ -60,6 +62,8 @@ If the PHP database isn't PostgreSQL, enable its feature on `laravel-rust` in `C
 - **Supporting code** goes in a module per domain, such as `src/crm/`, declared in `src/lib.rs`.
 
 ## Run it
+
+For a shared database queue, replace `queue:work redis` with `queue:work database` below.
 
 | Where | Command |
 |---|---|
