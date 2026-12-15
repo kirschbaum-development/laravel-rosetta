@@ -30,7 +30,9 @@ func (j FindDuplicateContacts) Handle(ctx context.Context) error {
 	ctx = db.Connection(ctx, "crm")
 	run := db.Table("dedupe_runs").WhereEq("id", j.RunID)
 
-	if _, err := run.Update(ctx, db.Values{"status": "running", "started_at": crm.Now()}); err != nil {
+	claimed, err := db.Table("dedupe_runs").WhereEq("id", j.RunID).WhereEq("status", "queued").
+		Update(ctx, db.Values{"status": "running", "started_at": crm.Now()})
+	if err != nil || claimed == 0 {
 		return err
 	}
 	threshold, err := run.Value[float64](ctx, "threshold")

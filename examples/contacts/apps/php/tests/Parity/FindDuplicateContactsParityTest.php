@@ -2,6 +2,7 @@
 
 namespace Tests\Parity;
 
+use App\Crm\DemoDatabase;
 use App\Jobs\FindDuplicateContacts;
 use Carbon\CarbonImmutable;
 use Database\Seeders\ContactSeeder;
@@ -31,21 +32,21 @@ class FindDuplicateContactsParityTest extends TestCase
 
     private CarbonImmutable $started;
 
+    private string $crmUrl;
+
+    private array $workerUrls;
+
     protected function setUp(): void
     {
         parent::setUp();
 
-        $crm = DB::connection('crm');
-
-        // The seeder truncates the CRM's tables: only ever on a test database.
-        if (! str_ends_with($crm->getDatabaseName(), '_test')) {
-            $this->fail("The CRM connection points at [{$crm->getDatabaseName()}], not a test database. Run the parity tests with -c phpunit.parity.xml.");
-        }
+        $this->crmUrl = DemoDatabase::parityUrl();
+        $this->workerUrls = ['go' => DemoDatabase::workerUrl('go'), 'rust' => DemoDatabase::workerUrl('rust')];
 
         $this->artisan('migrate', ['--database' => 'crm', '--path' => 'database/migrations/2026_12_07_000001_create_crm_tables.php', '--force' => true]);
         $this->seed(ContactSeeder::class);
 
-        $crm->table('contacts')->insert(array_map(fn (array $contact) => $contact + [
+        DB::connection('crm')->table('contacts')->insert(array_map(fn (array $contact) => $contact + [
             'first_name' => ucfirst(strtok($contact['normalized_name'], ' ')),
             'last_name' => ucfirst((string) strtok(' ')),
             'email' => str_replace(' ', '.', $contact['normalized_name']).'@example.com',
@@ -100,9 +101,6 @@ class FindDuplicateContactsParityTest extends TestCase
 
     private function worker(string $port): ForeignWorker
     {
-        $crm = config('database.connections.crm');
-        $credentials = $crm['username'].($crm['password'] !== '' && $crm['password'] !== null ? ':'.rawurlencode($crm['password']) : '');
-
         $worker = $port === 'go' ? ForeignWorker::go(base_path('../go')) : ForeignWorker::rust(base_path('../rust'));
 
         return $worker
@@ -110,9 +108,9 @@ class FindDuplicateContactsParityTest extends TestCase
             ->usingBinary(env('ROSETTA_WORKER_'.strtoupper($port)))
             ->environment([
                 // The CRM's test database, under the name the Go and Rust apps read.
-                'CRM_DATABASE_URL' => "postgres://{$credentials}@{$crm['host']}:{$crm['port']}/{$crm['database']}",
+                'CRM_DATABASE_URL' => $this->crmUrl,
                 // The worker's own test database, where it keeps failed jobs.
-                'DATABASE_URL' => (string) env(strtoupper($port).'_TEST_DATABASE_URL'),
+                'DATABASE_URL' => $this->workerUrls[$port],
             ])
             ->sharing('crm');
     }

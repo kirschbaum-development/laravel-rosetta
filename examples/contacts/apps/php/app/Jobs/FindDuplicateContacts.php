@@ -32,7 +32,9 @@ class FindDuplicateContacts implements PortableJob
         $db = DB::connection('crm');
         $run = $db->table('dedupe_runs')->where('id', $this->runId);
 
-        $run->update(['status' => 'running', 'started_at' => now()]);
+        if (! (clone $run)->where('status', 'queued')->update(['status' => 'running', 'started_at' => now()])) {
+            return;
+        }
         $threshold = (float) $run->value('threshold');
 
         $start = hrtime(true);

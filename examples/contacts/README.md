@@ -22,9 +22,12 @@ PostgreSQL and Redis instances. The scripts expect PostgreSQL at `127.0.0.1:5432
 as `postgres` without a password, `psql` and `createdb` on your path, and
 Redis at `127.0.0.1:6379` with databases 6 (demo) and 13 (parity) available.
 
-**Setup reseeds the CRM**, truncating contacts, runs and pairs. Reserve
+**Setup reseeds the CRM**, replacing contacts, runs and pairs. Reserve
 `rosetta_crm`, `rosetta_go`, `rosetta_rust` and their `_test` counterparts
-for this example. PHP keeps its own framework tables in SQLite.
+for this example. Wait for queued and running jobs to finish before rerunning
+setup. The seeder refuses to replace active demo runs. Contact IDs restart
+for reproducible comparisons; run IDs keep increasing so old queue messages
+cannot pick up a new search.
 
 ```bash
 cd examples/contacts
@@ -35,6 +38,21 @@ bin/demo
 Open <http://localhost:8800>. Choose **Find duplicates in PHP**, wait for
 `finished`, then repeat for **Go** and **Rust**. Ctrl-C stops the server and
 workers. Restart `bin/demo` without setup to keep your run history.
+
+### Database setup
+
+`bin/setup` migrates the workers against fixed local URLs. PHP records its
+framework migrations in SQLite and the CRM migration in PostgreSQL. To run
+just those migrations from `apps/php` after setup, use both commands:
+
+```bash
+php artisan migrate --database=sqlite --path=database/migrations/sqlite
+php artisan migrate --database=crm --path=database/migrations/2026_12_07_000001_create_crm_tables.php
+```
+
+Use `APP_ENV=local` with `rosetta_crm` for the demo. The migration and seed
+guards check the effective host and database, including `CRM_DATABASE_URL`
+overrides. Only loopback hosts are accepted. Leave URL query options unset.
 
 ## Benchmark
 
@@ -68,3 +86,10 @@ compares run metadata, every ordered pair and the stored score against PHP,
 then checks failure handling for an empty name. Omit the two binary overrides
 to rebuild from source. Run the worker unit tests with `go test ./...` in
 `apps/go` and `cargo test --locked --release --lib` in `apps/rust`.
+
+For an isolated test run, set `CRM_DB_DATABASE=rosetta_d853_crm_test`,
+`GO_TEST_DATABASE_URL` and `RUST_TEST_DATABASE_URL` before invoking PHPUnit.
+Use separate local `rosetta_*_test` databases and migrate the two worker
+databases first. In `testing`, the demo database itself is rejected. If
+`CRM_DATABASE_URL` is set, its resolved credentials, host, port and database
+also determine the CRM connection passed to both workers.

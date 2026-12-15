@@ -2,8 +2,10 @@
 
 namespace Database\Seeders;
 
+use App\Crm\DemoDatabase;
+use Illuminate\Database\Connection;
 use Illuminate\Database\Seeder;
-use Illuminate\Support\Facades\DB;
+use RuntimeException;
 
 /**
  * Seeds the CRM with contacts, 30% of them with a typo in the name, the way
@@ -31,10 +33,25 @@ class ContactSeeder extends Seeder
     public function run(): void
     {
         $count = (int) env('CRM_CONTACTS', 20000);
-        $db = DB::connection('crm');
+        $db = DemoDatabase::crm();
 
-        $db->statement('TRUNCATE contacts, dedupe_runs, duplicate_pairs RESTART IDENTITY');
+        $db->transaction(function () use ($db, $count) {
+            $db->statement('LOCK TABLE dedupe_runs IN ACCESS EXCLUSIVE MODE');
+            if (! app()->environment('testing') && $db->table('dedupe_runs')->whereIn('status', ['queued', 'running'])->exists()) {
+                throw new RuntimeException('Wait for queued and running searches to finish before reseeding.');
+            }
 
+            // Only contact IDs are deterministic. Never reuse a run ID from Redis.
+            $db->statement('TRUNCATE dedupe_runs, duplicate_pairs CONTINUE IDENTITY');
+            $db->statement('TRUNCATE contacts RESTART IDENTITY');
+            $this->insertContacts($db, $count);
+        });
+
+        $this->command?->info(number_format($count).' contacts seeded.');
+    }
+
+    private function insertContacts(Connection $db, int $count): void
+    {
         $now = now();
         $rows = [];
 
@@ -62,8 +79,6 @@ class ContactSeeder extends Seeder
         if ($rows !== []) {
             $db->table('contacts')->insert($rows);
         }
-
-        $this->command?->info(number_format($count).' contacts seeded.');
     }
 
     /**

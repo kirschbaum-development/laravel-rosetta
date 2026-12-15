@@ -10,8 +10,17 @@ set -euo pipefail
 
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 export PGHOST=127.0.0.1 PGUSER=postgres PGPORT=5432
+unset PGHOSTADDR PGSERVICE PGSERVICEFILE PGOPTIONS
 
 step() { printf '\n\033[1;34m==>\033[0m %s\n' "$*"; }
+
+step "PHP app (the CRM)"
+cd "$ROOT/apps/php"
+[ -f .env ] || cp .env.example .env
+composer install --no-interaction --quiet
+grep -qE '^APP_KEY=.+' .env || php artisan key:generate --no-interaction
+[ -f database/database.sqlite ] || touch database/database.sqlite
+php artisan migrate --database=sqlite --path=database/migrations/sqlite --force --no-interaction
 
 step "Creating PostgreSQL databases"
 # The *_test databases are for the parity tests (apps/php/phpunit.parity.xml).
@@ -20,29 +29,31 @@ for db in rosetta_crm rosetta_go rosetta_rust rosetta_crm_test rosetta_go_test r
   echo "  $db"
 done
 
-step "PHP app (the CRM)"
-cd "$ROOT/apps/php"
-[ -f .env ] || cp .env.example .env
-composer install --no-interaction --quiet
-grep -qE '^APP_KEY=.+' .env || php artisan key:generate --no-interaction
-[ -f database/database.sqlite ] || touch database/database.sqlite
-php artisan migrate --force --no-interaction
+php artisan migrate --database=crm --path=database/migrations/2026_12_07_000001_create_crm_tables.php --force --no-interaction
 php artisan db:seed --class=ContactSeeder --force --no-interaction
+
+# Migrate only the local databases above, independent of shell and .env overrides.
+scratch=$(mktemp -d)
+trap 'rm -rf "$scratch"' EXIT
+migrate_worker() (
+  cd "$scratch"
+  for db in "rosetta_$1" "rosetta_${1}_test"; do
+    env -i PATH="$PATH" HOME="$HOME" DATABASE_URL="postgres://postgres@127.0.0.1:5432/$db" "$2" migrate --force
+  done
+)
 
 step "Go app"
 cd "$ROOT/apps/go"
 [ -f .env ] || cp .env.example .env
 go build -o worker-go .
 grep -qE '^APP_KEY=.+' .env || ./worker-go key:generate
-./worker-go migrate --force
-DATABASE_URL="postgres://postgres@127.0.0.1/rosetta_go_test" ./worker-go migrate --force
+migrate_worker go "$PWD/worker-go"
 
 step "Rust app"
 cd "$ROOT/apps/rust"
 [ -f .env ] || cp .env.example .env
 cargo build --locked --release --quiet
 grep -qE '^APP_KEY=.+' .env || ./target/release/rust-app key:generate
-./target/release/rust-app migrate --force
-DATABASE_URL="postgres://postgres@127.0.0.1/rosetta_rust_test" ./target/release/rust-app migrate --force
+migrate_worker rust "$PWD/target/release/rust-app"
 
 step "Done. Run bin/demo."

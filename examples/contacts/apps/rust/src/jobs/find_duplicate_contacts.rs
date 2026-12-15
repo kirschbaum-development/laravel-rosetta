@@ -23,8 +23,14 @@ impl FindDuplicateContacts {
             .connection("crm")
             .filter(col("id").eq(self.run_id));
 
-        run.update(values! { status: "running", started_at: crm::now() })
+        let claimed = run
+            .clone()
+            .filter(col("status").eq("queued"))
+            .update(values! { status: "running", started_at: crm::now() })
             .await?;
+        if claimed == 0 {
+            return Ok(());
+        }
         let threshold: f64 = run
             .value("threshold")
             .await?
