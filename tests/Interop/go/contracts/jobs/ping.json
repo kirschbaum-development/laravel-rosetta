@@ -1,0 +1,11 @@
+{
+    "job": "interop.ping",
+    "class": "Ping",
+    "consumer": "go",
+    "options": { "retry_for": 0 },
+    "data": {
+        "type": "object",
+        "required": ["run_id"],
+        "properties": { "run_id": { "type": "integer" } }
+    }
+}

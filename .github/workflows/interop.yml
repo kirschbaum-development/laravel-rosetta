@@ -28,6 +28,16 @@ jobs:
             tests/Interop/go/go.sum
       - run: go test -mod=readonly ./...
       - run: go build -mod=readonly -o "$RUNNER_TEMP/worker-go" .
+      - uses: shivammathur/setup-php@v2
+        with:
+          php-version: '8.5'
+          coverage: none
+      - name: Compile a generated consumer against the native Go framework
+        working-directory: .
+        run: |
+          composer install --no-dev --no-interaction --no-progress --prefer-dist
+          php bin/rosetta generate --config=tests/Interop/go/rosetta.json
+          go -C tests/Interop/go test -mod=readonly ./generated
       - run: go build -mod=readonly -o "$RUNNER_TEMP/probe-go" .
         working-directory: tests/Interop/go
       - uses: actions/upload-artifact@v4

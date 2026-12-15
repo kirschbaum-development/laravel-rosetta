@@ -38,7 +38,6 @@ class PayloadTest extends TestCase
     public static function invalidEnvelopeFields(): iterable
     {
         yield ['"data":false'];
-        yield ['"data":null'];
         yield ['"data":[1]'];
         yield ['"data":{"items":[1e999]}'];
         yield ['"context":{"score":-1e999}'];
@@ -55,6 +54,13 @@ class PayloadTest extends TestCase
         $this->expectException(InvalidPayloadException::class);
 
         Payload::decode('{"version":1,"id":"a","job":"x",'.$field.'}');
+    }
+
+    public function test_rust_unit_jobs_have_no_fields(): void
+    {
+        $payload = Payload::decode('{"version":1,"id":"a","job":"ping","data":null,"dispatched_at":1}');
+        $this->assertSame([], $payload->dataArray());
+        $this->assertEquals(new \stdClass, json_decode($payload->encode())->data);
     }
 
     public function test_empty_retry_data_is_restored_without_changing_nested_lists_or_objects(): void

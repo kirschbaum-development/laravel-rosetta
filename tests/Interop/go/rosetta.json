@@ -1,0 +1,6 @@
+{
+    "contracts": "contracts",
+    "apps": {
+        "go": { "language": "go", "path": "generated", "package": "generated" }
+    }
+}

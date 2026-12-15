@@ -236,7 +236,9 @@ GO;
 
             foreach (['Timeout' => $job->timeout, 'RetryFor' => $job->retryFor] as $option => $seconds) {
                 if ($seconds !== null) {
-                    $this->imports['time'] = true;
+                    if ($seconds !== 0) {
+                        $this->imports['time'] = true;
+                    }
                     $options[] = "{$option}: ".$this->duration($seconds);
                 }
             }

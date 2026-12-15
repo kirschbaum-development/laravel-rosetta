@@ -101,7 +101,8 @@ final class Payload
             }
         }
 
-        $data = property_exists($object, 'data') ? $object->data : new stdClass;
+        // Laravel Rust's Queueable derive serializes a unit struct as null.
+        $data = $object->data ?? new stdClass;
 
         // queue:retry re-encodes an empty object as [].
         if (! $data instanceof stdClass && $data !== []) {
