@@ -13,11 +13,11 @@ class DemoDatabaseTest extends TestCase
     {
         config([
             'database.connections.crm.database' => 'rosetta_crm',
-            'database.connections.crm.url' => 'postgres://demo%40user@localhost:5544/rosetta_d853_crm_test',
+            'database.connections.crm.url' => 'postgres://demo%40user@localhost:5544/rosetta_custom_crm_test',
             'database.connections.crm.password' => '',
         ]);
 
-        $this->assertSame('postgres://demo%40user@localhost:5544/rosetta_d853_crm_test', DemoDatabase::parityUrl());
+        $this->assertSame('postgres://demo%40user@localhost:5544/rosetta_custom_crm_test', DemoDatabase::parityUrl());
     }
 
     public static function unsafeTargets(): array

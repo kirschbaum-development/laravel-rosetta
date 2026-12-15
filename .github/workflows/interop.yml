@@ -129,5 +129,7 @@ jobs:
           composer install --no-interaction --no-progress --prefer-dist
           cp .env.example .env
           php artisan key:generate
+          touch database/database.sqlite
+          php artisan migrate --database=sqlite --path=database/migrations/sqlite --force
           vendor/bin/phpunit --fail-on-empty-test-suite --fail-on-skipped
           vendor/bin/phpunit -c phpunit.parity.xml --fail-on-empty-test-suite --fail-on-skipped

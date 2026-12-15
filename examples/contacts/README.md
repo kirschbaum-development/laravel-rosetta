@@ -68,6 +68,21 @@ pairs. For a quick smoke test use `CRM_CONTACTS=1500 bin/setup` instead.
    181,231 matches and checksum `892659851`. The checksum covers ordered
    pair IDs, not scores. Use the parity suite for an exact comparison.
 
+To verify the [README benchmark](../../README.md#one-job-three-workers) on the full dataset, substitute the three finished run IDs from the dashboard below. Run this query on the demo CRM. `matching_pairs` should be 181,231 and `differences` should be zero. It checks both contact IDs and the stored score, including missing or repeated pairs.
+
+```sql
+WITH results AS (
+    SELECT contact_id, duplicate_id, score, COUNT(*) AS copies,
+           COUNT(DISTINCT dedupe_run_id) AS runs
+    FROM duplicate_pairs
+    WHERE dedupe_run_id IN (1, 2, 3)
+    GROUP BY contact_id, duplicate_id, score
+)
+SELECT COUNT(*) FILTER (WHERE runs = 3 AND copies = 3) AS matching_pairs,
+       COUNT(*) FILTER (WHERE runs <> 3 OR copies <> 3) AS differences
+FROM results;
+```
+
 ## Check parity
 
 After setup, from `examples/contacts`:
@@ -87,7 +102,7 @@ then checks failure handling for an empty name. Omit the two binary overrides
 to rebuild from source. Run the worker unit tests with `go test ./...` in
 `apps/go` and `cargo test --locked --release --lib` in `apps/rust`.
 
-For an isolated test run, set `CRM_DB_DATABASE=rosetta_d853_crm_test`,
+For an isolated test run, set `CRM_DB_DATABASE=rosetta_custom_crm_test`,
 `GO_TEST_DATABASE_URL` and `RUST_TEST_DATABASE_URL` before invoking PHPUnit.
 Use separate local `rosetta_*_test` databases and migrate the two worker
 databases first. In `testing`, the demo database itself is rejected. If
