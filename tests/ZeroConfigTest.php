@@ -17,6 +17,8 @@ use Rosetta\Tests\Fixtures\Manifest;
  */
 class ZeroConfigTest extends Orchestra
 {
+    use UsesTestRedis;
+
     protected function getPackageProviders($app): array
     {
         return [RosettaServiceProvider::class];
@@ -40,13 +42,7 @@ class ZeroConfigTest extends Orchestra
     {
         parent::setUp();
 
-        try {
-            Redis::connection('rosetta')->ping();
-        } catch (\Throwable $e) {
-            $this->markTestSkipped('Redis is not available: '.$e->getMessage());
-        }
-
-        Redis::connection('rosetta')->flushdb();
+        $this->useTestRedis('php');
         ProcessThingHandler::reset();
     }
 

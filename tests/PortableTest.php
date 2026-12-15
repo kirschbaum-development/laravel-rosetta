@@ -15,6 +15,8 @@ use Rosetta\Tests\Fixtures\Jobs\SyncContact;
 
 class PortableTest extends TestCase
 {
+    use UsesTestRedis;
+
     public function test_the_name_is_the_name_constant_or_the_class_name(): void
     {
         $this->assertSame('sync-contact', SyncContact::jobName());
@@ -91,17 +93,12 @@ class PortableTest extends TestCase
 
     public function test_it_dispatches_to_the_queue_its_class_names(): void
     {
-        try {
-            Redis::connection('rosetta')->flushdb();
-        } catch (\Throwable $e) {
-            $this->markTestSkipped('Redis is not available: '.$e->getMessage());
-        }
+        $this->useTestRedis('go');
 
         SyncContact::dispatch(contactId: 3, channel: Channel::Email, address: new Address('Lisbon', '1100'));
 
         $redis = Redis::connection('rosetta');
         $payload = json_decode((string) current($redis->hvals('queues:{go}:payloads')), true);
-        $redis->flushdb();
 
         $this->assertSame('sync-contact', $payload['job']);
         $this->assertSame(['contact_id' => 3, 'channel' => 'email', 'address' => ['city' => 'Lisbon', 'postal_code' => '1100'], 'since' => null, 'tags' => [], 'score' => 0.5, 'force' => false], $payload['data']);
@@ -109,17 +106,12 @@ class PortableTest extends TestCase
 
     public function test_without_a_queue_constant_it_goes_to_the_connection_default_queue(): void
     {
-        try {
-            Redis::connection('rosetta')->flushdb();
-        } catch (\Throwable $e) {
-            $this->markTestSkipped('Redis is not available: '.$e->getMessage());
-        }
+        $this->useTestRedis('php');
 
         PingWorker::dispatch();
 
         $redis = Redis::connection('rosetta');
         $keys = $redis->keys('queues:*');
-        $redis->flushdb();
 
         // The test connection's default queue is "php"; in an app without one it's "default".
         $this->assertContains('queues:{php}', $keys);

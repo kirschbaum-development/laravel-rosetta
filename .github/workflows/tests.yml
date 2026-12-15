@@ -26,4 +26,6 @@ jobs:
           coverage: none
       - run: composer require "illuminate/support:${{ matrix.laravel }}" --no-update --no-interaction
       - run: composer update --no-interaction --no-progress --prefer-dist
-      - run: vendor/bin/phpunit
+      - run: vendor/bin/phpunit --fail-on-skipped
+        env:
+          ROSETTA_TEST_REDIS_PORT: 6379

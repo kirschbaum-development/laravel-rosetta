@@ -23,30 +23,19 @@ use Rosetta\Tests\Fixtures\Jobs\TallyWords;
  */
 class RedisRosettaQueueTest extends TestCase
 {
+    use UsesTestRedis;
+
     protected function setUp(): void
     {
         parent::setUp();
 
-        try {
-            Redis::connection('rosetta')->ping();
-        } catch (\Throwable $e) {
-            $this->markTestSkipped('Redis is not available: '.$e->getMessage());
-        }
-
-        Redis::connection('rosetta')->flushdb();
+        $this->useTestRedis('things', 'words', 'elsewhere');
         ProcessThingHandler::reset();
 
         $this->registry()->register(new JobDefinition(
             'things.process', ProcessThing::class, consumer: 'php', queue: 'things',
             handledHere: true, handler: ProcessThingHandler::class, tries: 3, backoff: [5, 30], timeout: 20,
         ));
-    }
-
-    protected function tearDown(): void
-    {
-        Redis::connection('rosetta')->flushdb();
-
-        parent::tearDown();
     }
 
     protected function queue(): RedisRosettaQueue

@@ -17,6 +17,8 @@ use RuntimeException;
  */
 class ForeignWorkerTest extends TestCase
 {
+    use UsesTestRedis;
+
     private string $binary;
 
     private string $dump;
@@ -25,13 +27,7 @@ class ForeignWorkerTest extends TestCase
     {
         parent::setUp();
 
-        try {
-            Redis::connection('rosetta')->ping();
-        } catch (\Throwable $e) {
-            $this->markTestSkipped('Redis is not available: '.$e->getMessage());
-        }
-
-        Redis::connection('rosetta')->flushdb();
+        $this->useTestRedis();
 
         // The stand-in, as an executable that runs it with this PHP.
         $this->binary = sys_get_temp_dir().'/rosetta-fake-worker-'.bin2hex(random_bytes(4));
@@ -39,15 +35,10 @@ class ForeignWorkerTest extends TestCase
         chmod($this->binary, 0755);
 
         $this->dump = sys_get_temp_dir().'/rosetta-fake-worker-dump-'.bin2hex(random_bytes(4)).'.json';
-    }
-
-    protected function tearDown(): void
-    {
-        @unlink($this->binary);
-        @unlink($this->dump);
-        Redis::connection('rosetta')->flushdb();
-
-        parent::tearDown();
+        $this->beforeApplicationDestroyed(function () {
+            @unlink($this->binary);
+            @unlink($this->dump);
+        });
     }
 
     public function test_a_job_the_worker_runs_succeeds(): void
