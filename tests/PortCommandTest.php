@@ -6,6 +6,7 @@ use Illuminate\Support\Facades\File;
 use Illuminate\Support\Facades\Schema;
 use Rosetta\Console\PortCommand;
 use Rosetta\Tests\Fixtures\Handlers\ProcessThingHandler;
+use Rosetta\Tests\Fixtures\Jobs\RetryWindow;
 use Rosetta\Tests\Fixtures\Jobs\ScoreContact;
 
 class PortCommandTest extends TestCase
@@ -114,6 +115,22 @@ class PortCommandTest extends TestCase
 
         $prompt = File::get($this->app->storagePath('rosetta/port-score-contact-go.md'));
         $this->assertStringContainsString("The PHP job's retry policy (`\$tries`, `\$timeout`, `\$backoff`) is already in `JobOptions()`", $prompt);
+    }
+
+    public function test_retry_for_alone_generates_a_retry_window_in_both_languages(): void
+    {
+        $this->artisan('rosetta:port', ['job' => RetryWindow::class, 'app' => "{$this->dir}/go"])->assertSuccessful();
+        $this->artisan('rosetta:port', ['job' => RetryWindow::class, 'app' => "{$this->dir}/rust"])->assertSuccessful();
+
+        $go = File::get("{$this->dir}/go/jobs/retry_window.go");
+        $this->assertStringContainsString('"time"', $go);
+        $this->assertStringContainsString('return queue.Options{RetryFor: 10 * time.Minute}', $go);
+        $this->assertStringContainsString('retry policy (RETRY_FOR)', $go);
+
+        $rust = File::get("{$this->dir}/rust/src/jobs/retry_window.rs");
+        $this->assertStringContainsString('#[job(name = "retry-window", retry_for = 10.minutes())]', $rust);
+        $prompt = File::get($this->app->storagePath('rosetta/port-retry-window-go.md'));
+        $this->assertStringContainsString('retry policy (`RETRY_FOR`)', $prompt);
     }
 
     public function test_the_php_defaults_fill_omitted_fields(): void

@@ -30,8 +30,19 @@ class JobDefinitionTest extends TestCase
         $this->assertSame(4, $definition->maxErrors);
         $this->assertSame(600, $definition->retryFor);
         $this->assertSame([
-            'tries' => 0, 'timeout' => 120, 'maxExceptions' => 4, 'backoff' => [5, 10],
+            'tries' => 0, 'timeout' => 120, 'maxExceptions' => 4, 'backoff' => [5, 10], 'retryFor' => 600,
         ], JobSource::read(RetryConstants::class, __DIR__)->policy);
+    }
+
+    public function test_only_public_instance_defaults_are_policy(): void
+    {
+        $definition = JobDefinition::fromClass(HiddenDefaults::class);
+
+        $this->assertNull($definition->tries);
+        $this->assertNull($definition->timeout);
+        $this->assertNull($definition->maxErrors);
+        $this->assertSame([], $definition->backoff);
+        $this->assertSame([], JobSource::read(HiddenDefaults::class, __DIR__)->policy);
     }
 
     public function test_unsupported_defaults_are_ignored(): void
@@ -68,6 +79,19 @@ class RetryConstants extends RetryDefaults
     public const MAX_ERRORS = 4;
 
     public const RETRY_FOR = 600;
+}
+
+class HiddenDefaults implements PortableJob
+{
+    use Portable;
+
+    public static int $tries = 9;
+
+    protected int $timeout = 90;
+
+    private array $backoff = [5];
+
+    private int $maxExceptions = 4;
 }
 
 class UnsupportedDefaults implements PortableJob

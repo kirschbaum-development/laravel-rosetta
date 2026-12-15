@@ -449,8 +449,10 @@ final class TargetApp
             $options[] = 'Backoff: []time.Duration{'.implode(', ', array_map($this->goDuration(...), $policy['backoff'])).'}';
         }
 
-        if (isset($policy['timeout'])) {
-            $options[] = 'Timeout: '.$this->goDuration($policy['timeout']);
+        foreach (['timeout' => 'Timeout', 'retryFor' => 'RetryFor'] as $key => $option) {
+            if (isset($policy[$key])) {
+                $options[] = $option.': '.$this->goDuration($policy[$key]);
+            }
         }
 
         if (isset($policy['maxExceptions'])) {
@@ -463,13 +465,13 @@ final class TargetApp
 
         $imports[] = '"go.laravel.com/queue"';
 
-        if (isset($policy['backoff']) || isset($policy['timeout'])) {
+        if (isset($policy['backoff']) || ! empty($policy['timeout']) || ! empty($policy['retryFor'])) {
             $imports[] = '"time"';
         }
 
         $name = $job->shortName();
 
-        $properties = implode(', ', array_map(fn (string $name) => '$'.$name, array_keys($policy)));
+        $properties = implode(', ', $job->policyNames());
 
         return "\n// JobOptions is the PHP job's retry policy ({$properties}).\nfunc ({$name}) JobOptions() queue.Options {\n\treturn queue.Options{".implode(', ', $options)."}\n}\n";
     }
@@ -504,8 +506,10 @@ final class TargetApp
             $options[] = 'backoff = ['.implode(', ', array_map($this->rustSpan(...), $policy['backoff'])).']';
         }
 
-        if (isset($policy['timeout'])) {
-            $options[] = 'timeout = '.$this->rustSpan($policy['timeout']);
+        foreach (['timeout' => 'timeout', 'retryFor' => 'retry_for'] as $key => $option) {
+            if (isset($policy[$key])) {
+                $options[] = $option.' = '.$this->rustSpan($policy[$key]);
+            }
         }
 
         return implode(', ', $options);

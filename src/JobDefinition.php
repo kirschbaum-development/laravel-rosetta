@@ -63,7 +63,20 @@ final class JobDefinition
     public static function fromClass(string $class, ?string $handler = null): self
     {
         $constant = fn (string $name, mixed $default = null) => defined("{$class}::{$name}") ? constant("{$class}::{$name}") : $default;
-        $defaults = (new ReflectionClass($class))->getDefaultProperties();
+        $reflection = new ReflectionClass($class);
+        $defaults = [];
+
+        foreach (['tries', 'timeout', 'backoff', 'maxExceptions'] as $name) {
+            if (! $reflection->hasProperty($name)) {
+                continue;
+            }
+
+            $property = $reflection->getProperty($name);
+            if ($property->isPublic() && ! $property->isStatic()) {
+                $defaults[$name] = $property->getDefaultValue();
+            }
+        }
+
         $integer = fn (string $name) => is_int($defaults[$name] ?? null) ? $defaults[$name] : null;
         $backoff = $defaults['backoff'] ?? [];
 

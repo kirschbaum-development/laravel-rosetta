@@ -231,7 +231,7 @@ final class PortPrompt
             return '';
         }
 
-        $properties = implode(', ', array_map(fn (string $name) => '`$'.$name.'`', array_keys($this->job->policy)));
+        $properties = implode(', ', array_map(fn (string $name) => '`'.$name.'`', $this->job->policyNames()));
         $where = $this->app->language === 'go' ? '`JobOptions()`' : 'the `#[job(...)]` attribute';
 
         return "\n\nThe PHP job's retry policy ({$properties}) is already in {$where}: Laravel {$this->app->label()} reads it from there, not from the payload. Keep it.";

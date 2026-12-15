@@ -30,7 +30,7 @@ final class JobSource
      * @param  array<class-string, string>  $sources  class => file, the job first
      * @param  array<string, array<string, mixed>>  $connections  name => config, without secrets
      * @param  array<string, array{connection: string, columns: list<array{name: string, type: string, nullable: bool}>}>  $tables
-     * @param  array{tries?: int, timeout?: int, backoff?: list<int>, maxExceptions?: int}  $policy  the job's $tries, $timeout, $backoff and $maxExceptions
+     * @param  array{tries?: int, timeout?: int, backoff?: list<int>, maxExceptions?: int, retryFor?: int}  $policy
      */
     public function __construct(
         public readonly string $class,
@@ -76,8 +76,26 @@ final class JobSource
                 'timeout' => $definition->timeout,
                 'maxExceptions' => $definition->maxErrors,
                 'backoff' => $definition->backoff,
+                'retryFor' => $definition->retryFor,
             ], static fn ($value) => $value !== null && $value !== []),
         );
+    }
+
+    /** @return list<string> */
+    public function policyNames(): array
+    {
+        $names = [];
+
+        foreach (array_keys($this->policy) as $name) {
+            $constant = match ($name) {
+                'retryFor' => 'RETRY_FOR',
+                'maxExceptions' => 'MAX_ERRORS',
+                default => strtoupper($name),
+            };
+            $names[] = defined("{$this->class}::{$constant}") ? $constant : '$'.$name;
+        }
+
+        return $names;
     }
 
     public function shortName(): string
