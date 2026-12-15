@@ -131,7 +131,9 @@ Run `php artisan rosetta:list` to inspect names, queues, handlers and policies. 
 
 Retry policy belongs to the consumer. It isn't part of the JSON. PHP uses the job definition and Laravel worker defaults; `queue:failed` and `queue:retry` work with PHP's failed-job provider. Inspect failures in the app that ran the job.
 
-PHP doesn't renew a running reservation. Set `ROSETTA_RETRY_AFTER` (seconds, default `90`) **longer than the longest effective PHP job timeout** on the connection, with room for the worker to stop. For example, use `ROSETTA_RETRY_AFTER=180` with `php artisan queue:work rosetta --queue=php --timeout=150` and jobs whose timeouts don't exceed 150 seconds. Job-level timeouts can override the CLI. Set `retry_after` directly on custom connections. Make writes safe to repeat after a crash or expired reservation.
+PHP doesn't automatically renew a running reservation. Set `ROSETTA_RETRY_AFTER` (positive seconds, default `90`) **longer than the longest effective PHP job timeout** on the connection, with room for the worker to stop. For example, use `ROSETTA_RETRY_AFTER=180` with `php artisan queue:work rosetta --queue=php --timeout=150` and jobs whose timeouts don't exceed 150 seconds. Job-level timeouts can override the CLI. Set `retry_after` directly on custom connections. Make writes safe to repeat after a crash or expired reservation.
+
+`php artisan rosetta:list` warns when a registered PHP job disables its timeout or reaches the configured reservation. Check CLI defaults and queue overrides separately. For work processed in chunks, both drivers expose `$queueJob->renew()` on the injected `RosettaJob`. Renew before expiry and stop processing if it returns `false`: another worker may own the job. Renewal doesn't extend the worker timeout.
 
 ## Portable format
 

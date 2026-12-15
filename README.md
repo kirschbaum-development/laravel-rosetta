@@ -18,7 +18,7 @@ These are measurements of one CPU-heavy algorithm, not queue throughput. [Parity
 
 ## Move your first job
 
-You'll need PHP 8.3+, Laravel 12 or 13, Composer, Redis and a Laravel Go or Rust app. This walkthrough uses sibling directories `apps/php` and `apps/go`. [Set up a worker app](docs/migration.md#prepare-the-worker) or [use a database instead of Redis](docs/queues.md#database).
+You'll need PHP 8.3+, Laravel 12 or 13, Composer, Redis with PhpRedis, and a Laravel Go or Rust app. This walkthrough uses sibling directories `apps/php` and `apps/go`. [Set up a worker app](docs/migration.md#prepare-the-worker) or [use a database instead of Redis](docs/queues.md#database).
 
 **1. Install in the PHP app.** To use the development branch from GitHub:
 
@@ -56,7 +56,7 @@ Point both apps at the same Redis server and `REDIS_DB`. Keep PHP's normal `QUEU
 php artisan rosetta:port FindDuplicateContacts ../go --parity-test
 ```
 
-Check the registration result. The command writes a Go job with a **failing handler**, a parity test skeleton and a prompt with the PHP source and database schema. Implement the handler and complete the test yourself or [give the prompt to your coding agent](docs/migration.md#ai-agents). Configure test databases and run `vendor/bin/phpunit -c phpunit.parity.xml` before deploying.
+Check the registration result. The command writes a Go job with a **failing handler**, a parity test skeleton and a prompt with the PHP source and database schema. Implement the handler and complete the test yourself or [give the prompt to your coding agent](docs/migration.md#ai-agents). Configure test databases and a test Redis instance, then run `vendor/bin/phpunit -c phpunit.parity.xml`. The optional parity helper uses Redis even when production uses database queues.
 
 **4. Start the consumer**, from `apps/go`:
 
@@ -92,4 +92,4 @@ Check the worker output and the resulting rows. For Rust, substitute `../rust`, 
 
 Run `composer install` and `composer test` with PDO SQLite. Redis tests are opt-in: install PhpRedis and run `ROSETTA_TEST_REDIS_PORT=6379 composer test` against an empty, disposable Redis instance. The host defaults to `127.0.0.1` and the database to `15`; override with `ROSETTA_TEST_REDIS_HOST` and `ROSETTA_TEST_REDIS_DB`.
 
-The default suite uses a stand-in worker. The [interoperability workflow](.github/workflows/interop.yml) builds real Go and Rust workers and checks bidirectional queue transport and contacts parity.
+The default suite uses a stand-in worker. The [interoperability workflow](.github/workflows/interop.yml) checks [both directions](tests/Interop/README.md) on Redis 7 and PostgreSQL 17 with Laravel Go and Laravel Rust 0.2.0, then compares the contacts workers' results.

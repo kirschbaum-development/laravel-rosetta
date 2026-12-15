@@ -163,6 +163,8 @@ class PortCommandTest extends TestCase
         $this->assertStringContainsString('PhpWorker::run(new ScoreContact(contactId: 1 /* TODO */, channel: \\Rosetta\\Tests\\Fixtures\\Data\\Channel::Email /* TODO */))->assertSucceeded();', $test);
         $this->assertStringContainsString("return ForeignWorker::go(base_path('../go'))", $test);
         $this->assertStringContainsString("->usingBinary(env('ROSETTA_WORKER_GO'))", $test);
+        $this->assertStringContainsString("->connection('rosetta')", $test);
+        $this->assertStringContainsString('->timeout(150)', $test);
         $this->assertStringContainsString("->sharing('testing');", $test);
         $this->assertStringContainsString("// 'TESTING_DATABASE_URL' => 'postgres://postgres@127.0.0.1/testing_test',", $test);
         $this->assertSame(0, $this->lint($test), 'The skeleton is valid PHP.');

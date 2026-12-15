@@ -112,6 +112,7 @@ final class ParityTest
         $factory = $this->app->language;
         $appPath = $this->relativePath($this->app->path);
         $arguments = $this->arguments();
+        $workerTimeout = max(120, ($this->job->policy['timeout'] ?? 60) + 30);
         $connections = $this->job->connections === []
             ? '/* TODO: the PHP database connections the job uses */'
             : implode(', ', array_map(fn (string $name) => "'{$name}'", array_keys($this->job->connections)));
@@ -170,6 +171,9 @@ final class ParityTest
                 return ForeignWorker::{$factory}(base_path('{$appPath}'))
                     // In CI, a prebuilt worker; locally, the app is built when needed.
                     ->usingBinary(env('{$this->binaryVariable()}'))
+                    // TODO: Point this portable Redis connection at a test instance.
+                    ->connection('rosetta')
+                    ->timeout({$workerTimeout})
                     ->environment([
                         // TODO: Each database and service the job uses, under the names the
                         //       {$label} app reads, pointing at test instances. For example:

@@ -4,7 +4,7 @@ Pick a job where CPU time matters. Record its inputs, runtime, writes and failur
 
 ## Prepare the worker
 
-Follow the [installation instructions](../README.md#move-your-first-job) in the PHP app. For a new worker, use the Laravel CLI with Go or Rust support. From `apps/`, alongside `php/`, run **one** of:
+Follow the [installation instructions](../README.md#move-your-first-job) in the PHP app. Check that `laravel --version` reports **Laravel CLI**. If it resolves to the Composer or Herd installer, try `~/.laravel/bin/laravel --version` and use that executable for the worker commands. From `apps/`, alongside `php/`, run **one** of:
 
 ```bash
 laravel new go --go
@@ -73,6 +73,8 @@ It does three things:
 
 **`--parity-test`** creates `tests/Parity/{Job}ParityTest.php` and `phpunit.parity.xml` if missing. Complete the test data, database setup and comparisons. See [Parity tests](testing.md#parity-tests).
 
+`ForeignWorker` requires a test Redis instance even for apps using database queues. Check the generated `->connection('rosetta')` points at your test Redis or select a custom portable Redis connection. Keep the process timeout above the job timeout, e.g. `->timeout(180)` for a 150-second job.
+
 ## Check registration
 
 - **Go:** check `jobs/find_duplicate_contacts.go` and add `FindDuplicateContacts{},` to the `jobs.All` slice in `jobs/jobs.go` if missing. Confirm `bootstrap/app.go` passes `Jobs: jobs.All` to the framework. Implement `Handle(ctx context.Context) error`; remove the placeholder error and unused imports.
@@ -132,7 +134,9 @@ Tests show that a port is faithful on test data. For a job that matters, roll it
    ```
 
    ```bash
-   php artisan queue:work rosetta --queue=php
+   php artisan queue:work rosetta --queue=php           # Redis
+   # Or, for the shared database:
+   php artisan queue:work rosetta-database --queue=php
    ```
 
 3. **Send a small share of new dispatches to the port,** and watch its failure rate, its queue's age, its duration, and the results.
