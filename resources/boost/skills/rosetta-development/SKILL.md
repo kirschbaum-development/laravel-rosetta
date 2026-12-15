@@ -43,7 +43,7 @@ When the user asks to move a job, or to "set up Rosetta" for one, copy this chec
 ```
 
 **Ask the user only what the code can't tell you:**
-- which language, Go or Rust, if they didn't say
+- which PHP queue job to port and which framework to use (Laravel Rust or Laravel Go), if they didn't say
 - which app should run the job, if there are several or none
 - whether to create a new app
 - whether it's safe to run the job for a baseline
@@ -91,7 +91,9 @@ composer config repositories.rosetta vcs https://github.com/kirschbaum-developme
 composer require rosetta/laravel:dev-main
 ```
 
-There's nothing to configure. Rosetta reuses the app's default Redis connection without its key prefix, because Go and Rust don't prefix queue keys. It defines a `rosetta` queue connection for portable jobs. Check that the install works with `php artisan list rosetta`: it should show the `rosetta:*` commands.
+If GitHub returns 403 or 404, check that Composer has read access to the repository. It can use different credentials from Git or the GitHub CLI. Ask the user to configure access if necessary.
+
+Rosetta reuses the app's default Redis connection without its key prefix, because Go and Rust don't prefix queue keys. It defines a `rosetta` queue connection for portable jobs. Check that the install works with `php artisan list rosetta`: it should show the `rosetta:*` commands.
 
 ### 4. Find or create the Go or Rust app
 
@@ -148,7 +150,7 @@ Each item below is required. Missing any one of them means jobs are dispatched a
 - **Leave the dispatch calls unchanged.** `->onQueue()`, `->delay()`, `->afterCommit()` and `->onConnection()` still work.
 - **Keep `handle()` and `failed()`.** They're the reference the port is compared with, and a fallback during the rollout (step 9). The worker never runs them in PHP unless the app opts in with `Rosetta::handleHere()`.
 - **Update tests that fake the queue.** `Queue::fake()` doesn't see portable jobs, so tests that assert the job was dispatched need `Rosetta::fake()`, then `Rosetta::assertDispatchedOn('go', FindDuplicateContacts::class)` and `Rosetta::assertDispatchedWithPayload(FindDuplicateContacts::class, ['run_id' => 42])`.
-- **Pin the payload.** Add a test with `Rosetta\Testing\PayloadFixtures::assertMatches(new FindDuplicateContacts(runId: 42), base_path('tests/rosetta/find-duplicate-contacts.json'))`. Its first run writes the fixture and fails: show the file to the user to review, then run it again. `rosetta:port` then asks for a Go test that reads the same file.
+- **Pin the payload.** Add a test with `Rosetta\Testing\PayloadFixtures::assertMatches(new FindDuplicateContacts(runId: 42), base_path('tests/rosetta/find-duplicate-contacts.json'))`. Its first run writes the fixture and fails: show the file to the user to review, then run it again. `rosetta:port` then asks for a test in the target app that reads the same file.
 
 ### 7. Run `rosetta:port` and port the logic
 
@@ -156,7 +158,7 @@ Each item below is required. Missing any one of them means jobs are dispatched a
 php artisan rosetta:port FindDuplicateContacts ../go --parity-test
 ```
 
-Use `--parity-test` when the project can run one: Redis, and test databases for every connection the job uses. Ask the user which test databases to use if you can't tell. Leave it out for a quick port, and say so in your summary.
+Substitute the selected job and worker app path (`../rust` or `../go`, for example). Use `--parity-test` with a disposable Redis instance and migrated test databases, including the worker's own database. Ask which test services to use if you can't tell. If you can't run a parity test, explain what's missing and what you could verify.
 
 The command writes the job's file in the target app and registers the job there (in `jobs.All` for Go, in `src/jobs/mod.rs` and `src/lib.rs` for Rust). That file holds:
 - the struct, with the name and JSON fields the PHP class uses
@@ -184,7 +186,7 @@ It also writes `storage/rosetta/port-{job}-{go|rust}.md` and ends with **"Next, 
    - **Comparison:** what both versions wrote, ignoring only generated IDs and durations.
    - **A failure case** too.
 
-   Fix differences in the Go or Rust code; never hide them by ignoring a column. The helpers are `Rosetta\Testing\PhpWorker::run($job)` (the PHP `handle()`, as a worker runs it) and `Rosetta\Testing\ForeignWorker::go($path)` or `::rust($path)` (the real worker, run from an empty directory with only the environment the test passes it). See the package README's Testing section.
+    Fix differences in the Go or Rust code; never hide them by ignoring a column. Compare `Rosetta\Testing\PhpWorker::run($job)` with `Rosetta\Testing\ForeignWorker::rust($path)` or `::go($path)`. The real worker starts in an empty directory by default. Pass its test `DATABASE_URL` and any other database URLs through `->environment([...])`; it won't read the worker app's `.env`. See `docs/testing.md` in the Rosetta package.
 3. **Without a parity test, run it end to end by hand:**
    1. Start the target's worker: `laravel queue:work redis` in the app's directory.
    2. Dispatch the job from PHP the usual way. The worker logs `find-duplicate-contacts  1.2s`.
@@ -211,7 +213,7 @@ It also writes `storage/rosetta/port-{job}-{go|rust}.md` and ends with **"Next, 
   3. Run `php artisan queue:work rosetta --queue=php`. Route each dispatch with `->onQueue(...)`: `'go'` for a small share, by feature flag or percentage, and `'php'` for the rest.
   4. Watch failures, queue age and results, then grow the share.
 
-  Never re-run a job in PHP automatically because the worker failed: it may have written part of its results.
+   To roll back, route new dispatches to `'php'`. Account for pending jobs and retries on the other queue separately. Never re-run a job in PHP automatically because the worker failed: it may have written part of its results.
 - **Retire the PHP version** once the rollback window closes: delete `handle()`, `failed()` and the parity tests. Keep the payload fixture and the port's tests.
 
 ## Troubleshooting
