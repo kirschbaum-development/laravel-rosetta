@@ -4,6 +4,7 @@ namespace Rosetta;
 
 use Illuminate\Support\Str;
 use Rosetta\Exceptions\InvalidPayloadException;
+use Rosetta\Support\Field;
 use stdClass;
 
 /**
@@ -75,6 +76,8 @@ final class Payload
             throw new InvalidPayloadException('The queued job is not a JSON object.');
         }
 
+        self::validateNumbers($object);
+
         $version = $object->version ?? null;
 
         if ($version !== self::VERSION) {
@@ -98,15 +101,33 @@ final class Payload
             }
         }
 
-        $data = $object->data ?? new stdClass;
+        $data = property_exists($object, 'data') ? $object->data : new stdClass;
+
+        // queue:retry re-encodes an empty object as [].
+        if (! $data instanceof stdClass && $data !== []) {
+            throw new InvalidPayloadException('The queued job data must be a JSON object.');
+        }
 
         return new self(
             id: $object->id,
             job: $object->job,
-            data: is_array($data) && $data === [] ? new stdClass : $data,
-            dispatchedAt: (int) ($object->dispatched_at ?? 0),
+            data: self::objectify($data),
+            dispatchedAt: Field::int($object->dispatched_at ?? 0, 'dispatched_at'),
             extra: $extra,
         );
+    }
+
+    // json_decode accepts exponents such as 1e999 as INF. Reject them before
+    // Laravel tries to re-encode the envelope, including any extra metadata.
+    private static function validateNumbers(array|stdClass $values): void
+    {
+        foreach ($values as $value) {
+            if (is_array($value) || $value instanceof stdClass) {
+                self::validateNumbers($value);
+            } elseif (is_float($value) && ! is_finite($value)) {
+                throw new InvalidPayloadException('The queued job contains a non-finite number.');
+            }
+        }
     }
 
     /**
@@ -116,7 +137,7 @@ final class Payload
      */
     public function dataArray(): array
     {
-        $decoded = json_decode(json_encode($this->data, JSON_THROW_ON_ERROR), true, 512, JSON_THROW_ON_ERROR);
+        $decoded = json_decode(json_encode($this->data, JSON_PRESERVE_ZERO_FRACTION | JSON_THROW_ON_ERROR), true, 512, JSON_THROW_ON_ERROR);
 
         return is_array($decoded) ? $decoded : [];
     }

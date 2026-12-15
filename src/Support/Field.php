@@ -1,5 +1,7 @@
 <?php
 
+declare(strict_types=1);
+
 namespace Rosetta\Support;
 
 use BackedEnum;
@@ -8,6 +10,7 @@ use DateTimeInterface;
 use Rosetta\Contracts\PortableData;
 use Rosetta\Exceptions\InvalidPayloadException;
 use Throwable;
+use TypeError;
 use ValueError;
 
 /**
@@ -57,8 +60,9 @@ final class Field
 
     public static function int(mixed $value, string $path): int
     {
-        // JSON can't tell 3 from 3.0; accept whole floats.
-        if (is_float($value) && floor($value) === $value && abs($value) <= PHP_INT_MAX) {
+        // PHP_INT_MAX rounds up as a double on 64-bit PHP. Use the exact,
+        // exclusive upper bound instead, while still accepting 3.0 and MIN.
+        if (is_float($value) && $value >= PHP_INT_MIN && $value < -PHP_INT_MIN && floor($value) === $value) {
             return (int) $value;
         }
 
@@ -67,7 +71,9 @@ final class Field
 
     public static function float(mixed $value, string $path): float
     {
-        return is_int($value) || is_float($value) ? (float) $value : throw InvalidPayloadException::field($path, 'a number', $value);
+        return is_int($value) || (is_float($value) && is_finite($value))
+            ? (float) $value
+            : throw InvalidPayloadException::field($path, 'a finite number', $value);
     }
 
     public static function string(mixed $value, string $path): string
@@ -86,7 +92,7 @@ final class Field
      */
     public static function dateTime(mixed $value, string $path): CarbonImmutable
     {
-        if (! is_string($value) || ! preg_match('/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(\.\d+)?(Z|[+-]\d{2}:\d{2})$/i', $value)) {
+        if (! is_string($value) || ! preg_match('/^\d{4}-\d{2}-\d{2}T(?:[01]\d|2[0-3]):[0-5]\d:[0-5]\d(\.\d{1,9})?(Z|[+-](?:[01]\d|2[0-3]):[0-5]\d)\z/i', $value)) {
             throw InvalidPayloadException::field($path, 'an RFC 3339 date-time string', $value);
         }
 
@@ -94,10 +100,17 @@ final class Field
         $value = preg_replace('/(\.\d{6})\d+/', '$1', $value);
 
         try {
-            return CarbonImmutable::parse($value)->utc();
+            $date = CarbonImmutable::parse($value);
         } catch (Throwable $e) {
             throw new InvalidPayloadException("The job data field \"{$path}\" is not a valid date-time: {$e->getMessage()}", previous: $e);
         }
+
+        // PHP silently normalizes impossible calendar dates (e.g. February 30).
+        if ($date->format('Y-m-d') !== substr($value, 0, 10)) {
+            throw InvalidPayloadException::field($path, 'an RFC 3339 date-time string', $value);
+        }
+
+        return $date->utc();
     }
 
     /**
@@ -114,7 +127,7 @@ final class Field
 
         try {
             return $enum::from($value);
-        } catch (ValueError) {
+        } catch (TypeError|ValueError) {
             $allowed = implode(', ', array_map(fn (BackedEnum $case) => json_encode($case->value), $enum::cases()));
 
             throw new InvalidPayloadException("The job data field \"{$path}\" must be one of {$allowed}, ".json_encode($value).' given.');

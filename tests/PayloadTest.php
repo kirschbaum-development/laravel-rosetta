@@ -35,6 +35,38 @@ class PayloadTest extends TestCase
         Payload::make('ping', [1, 2])->encode();
     }
 
+    public static function invalidEnvelopeFields(): iterable
+    {
+        yield ['"data":false'];
+        yield ['"data":null'];
+        yield ['"data":[1]'];
+        yield ['"data":{"items":[1e999]}'];
+        yield ['"context":{"score":-1e999}'];
+        yield ['"dispatched_at":9223372036854775808'];
+        yield ['"dispatched_at":9.223372036854776e18'];
+        yield ['"dispatched_at":1.5'];
+        yield ['"dispatched_at":{}'];
+    }
+
+    #[DataProvider('invalidEnvelopeFields')]
+    public function test_invalid_wire_values_are_payload_errors(string $field): void
+    {
+        $this->expectException(InvalidPayloadException::class);
+
+        Payload::decode('{"version":1,"id":"a","job":"x",'.$field.'}');
+    }
+
+    public function test_empty_retry_data_is_restored_without_changing_nested_lists_or_objects(): void
+    {
+        $raw = '{"version":1,"id":"a","job":"x","data":[],"dispatched_at":1}';
+        $this->assertSame(str_replace('[]', '{}', $raw), Payload::normalize($raw));
+
+        $raw = str_replace('[]', '{"list":[],"object":{},"code":1.0}', $raw);
+        $payload = Payload::decode($raw);
+        $this->assertSame($raw, $payload->encode());
+        $this->assertSame(1.0, $payload->dataArray()['code']);
+    }
+
     /**
      * @return array<string, array{string}>
      */
