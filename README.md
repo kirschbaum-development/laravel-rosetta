@@ -6,15 +6,15 @@ Keep the PHP dispatch call. Rosetta writes the JSON jobs that Laravel Go and Lar
 
 ## One job, three workers
 
-In the [contacts example](examples/contacts/README.md), a CRM looks for duplicates among 20,000 contacts by comparing about 17 million pairs of names using Jaro–Winkler. The matching step went from **about 95 seconds in PHP to 3.3 seconds in Go and 3.4 seconds in Rust**.
+In the [contacts example](examples/contacts/README.md), a CRM checks 20,000 contacts for duplicates. It compares 17,312,117 pairs of names using Jaro–Winkler. Moving the matching step to Go or Rust cut it from **86 seconds to under 3 seconds**. All three workers wrote the same pairs and scores.
 
 | Worker | Matching time | Duplicates found | Checksum |
 | --- | ---: | ---: | ---: |
-| PHP | 90–98 s | 181,231 | 892659851 |
-| Go | 3.3 s | 181,231 | 892659851 |
-| Rust | 3.4 s | 181,231 | 892659851 |
+| PHP | 86.47 s | 181,231 | 892659851 |
+| Go | 2.86 s | 181,231 | 892659851 |
+| Rust | 2.92 s | 181,231 | 892659851 |
 
-These are measurements of one CPU-heavy algorithm, not queue throughput. [Parity tests](docs/testing.md#parity-tests) compare the rows the workers write, beyond the counts and checksum.
+One run per worker on an Apple M2 Max (PHP 8.5.13, Go 1.27.0, Rust 1.100.1 release build). Timings exclude queue wait and database reads and writes. [Reproduce the benchmark](examples/contacts/README.md#benchmark) or [check parity](docs/testing.md#parity-tests) on your own data. Jobs that mostly wait for a database or API may see little improvement.
 
 ## Move your first job
 
@@ -73,6 +73,8 @@ FindDuplicateContacts::dispatch(runId: $run->id);
 ```
 
 Check the worker output and the resulting rows. For Rust, substitute `../rust`, `QUEUE = 'rust'`, `REDIS_QUEUE=rust` and `--queue=rust`. For a gradual rollout, [keep a PHP fallback on a separate queue](docs/migration.md#rolling-out).
+
+Run `php artisan rosetta:list` in PHP to check the queue, local handler and retry settings. It also flags PHP jobs whose configured timeouts can outlast their reservations.
 
 ## Guides
 
