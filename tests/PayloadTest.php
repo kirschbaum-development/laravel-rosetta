@@ -46,6 +46,7 @@ class PayloadTest extends TestCase
         yield ['"dispatched_at":9.223372036854776e18'];
         yield ['"dispatched_at":1.5'];
         yield ['"dispatched_at":{}'];
+        yield ['"dispatched_at":null'];
     }
 
     #[DataProvider('invalidEnvelopeFields')]

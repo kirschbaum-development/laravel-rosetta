@@ -28,6 +28,10 @@ abstract class RosettaQueue extends Queue implements ClearableQueue, QueueContra
         protected int $retryAfter = 90,
         $dispatchAfterCommit = false,
     ) {
+        if ($retryAfter < 1) {
+            throw new InvalidArgumentException('Rosetta retry_after must be a positive number of seconds. Check ROSETTA_RETRY_AFTER or the queue connection.');
+        }
+
         $this->dispatchAfterCommit = $dispatchAfterCommit;
     }
 

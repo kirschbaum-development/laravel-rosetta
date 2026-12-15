@@ -112,7 +112,7 @@ final class Payload
             id: $object->id,
             job: $object->job,
             data: self::objectify($data),
-            dispatchedAt: Field::int($object->dispatched_at ?? 0, 'dispatched_at'),
+            dispatchedAt: property_exists($object, 'dispatched_at') ? Field::int($object->dispatched_at, 'dispatched_at') : 0,
             extra: $extra,
         );
     }

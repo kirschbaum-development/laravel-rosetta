@@ -27,11 +27,13 @@ class ListCommandTest extends TestCase
     {
         config(['queue.connections.rosetta-database.retry_after' => 45]);
         $this->registry()->register(new JobDefinition('equal', handledHere: true, handler: ProcessThingHandler::class, timeout: 90));
+        $this->registry()->register(new JobDefinition('unlimited', handledHere: true, handler: ProcessThingHandler::class, timeout: 0));
         $this->registry()->register(new JobDefinition('long', connection: 'rosetta-database', handledHere: true, handler: ProcessThingHandler::class, timeout: 60));
 
         $this->artisan('rosetta:list')
             ->expectsOutputToContain('equal: timeout 90s, rosetta retry_after 90s')
             ->expectsOutputToContain('long: timeout 60s, rosetta-database retry_after 45s')
+            ->expectsOutputToContain('unlimited: PHP timeout disabled, rosetta retry_after 90s')
             ->assertSuccessful();
     }
 

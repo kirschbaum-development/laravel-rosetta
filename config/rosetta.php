@@ -40,7 +40,7 @@ return [
     |
     */
 
-    'retry_after' => (int) env('ROSETTA_RETRY_AFTER', 90),
+    'retry_after' => filter_var(env('ROSETTA_RETRY_AFTER', 90), FILTER_VALIDATE_INT),
 
     /*
     |--------------------------------------------------------------------------

@@ -63,7 +63,12 @@ class ListCommand extends Command
 
             $retryAfter = (int) ($queue['retry_after'] ?? 90);
 
-            if ($job->timeout >= $retryAfter) {
+            if ($job->timeout === 0) {
+                $this->components->warn(
+                    "{$job->name}: PHP timeout disabled, {$connection} retry_after {$retryAfter}s. "
+                    .'Set a finite timeout shorter than the reservation or renew it while processing.'
+                );
+            } elseif ($job->timeout >= $retryAfter) {
                 $this->components->warn(
                     "{$job->name}: timeout {$job->timeout}s, {$connection} retry_after {$retryAfter}s. "
                     .'Another worker may pick up the job while PHP is still running it. '

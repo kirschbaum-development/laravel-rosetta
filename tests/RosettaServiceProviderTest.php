@@ -2,6 +2,8 @@
 
 namespace Rosetta\Tests;
 
+use Illuminate\Support\Facades\Queue;
+use InvalidArgumentException;
 use Orchestra\Testbench\Attributes\WithConfig;
 use Orchestra\Testbench\Attributes\WithEnv;
 use Orchestra\Testbench\TestCase;
@@ -26,6 +28,15 @@ class RosettaServiceProviderTest extends TestCase
     {
         $this->assertSame(180, config('queue.connections.rosetta.retry_after'));
         $this->assertSame(180, config('queue.connections.rosetta-database.retry_after'));
+    }
+
+    #[WithEnv('ROSETTA_RETRY_AFTER', '0')]
+    public function test_an_immediately_expiring_reservation_is_rejected_before_use(): void
+    {
+        $this->expectException(InvalidArgumentException::class);
+        $this->expectExceptionMessage('ROSETTA_RETRY_AFTER');
+
+        Queue::connection('rosetta');
     }
 
     #[WithEnv('ROSETTA_RETRY_AFTER', '180')]
