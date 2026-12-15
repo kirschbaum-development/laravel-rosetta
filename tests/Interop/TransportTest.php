@@ -63,11 +63,16 @@ final class TransportTest extends TestCase
         $this->assertSame('interop.ping', $job->getName());
         $this->assertSame(['run_id' => 42], $job->portablePayload()->dataArray());
         $this->assertSame(1, $job->attempts());
+        $this->travel(60)->seconds();
+        $this->assertTrue($job->renew());
+        $this->travel(40)->seconds();
+        $this->assertNull($transport->pop($queue), 'Renewal must extend the original 90-second reservation.');
         $job->release(0);
         $retry = $transport->pop($queue);
         $this->assertNotNull($retry);
         $this->assertSame($job->uuid(), $retry->uuid());
         $this->assertSame(2, $retry->attempts());
+        $this->assertFalse($job->renew(), 'An earlier attempt must not extend a new reservation.');
         $retry->delete();
         $this->assertSame(0, $transport->size($queue));
     }
