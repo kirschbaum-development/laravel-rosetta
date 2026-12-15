@@ -151,9 +151,13 @@ class PortCommand extends Command
         $names = $job->policyNames();
         foreach (array_keys($job->policy) as $index => $key) {
             if ($job->policy[$key] === 0 && isset($reasons[$key])) {
-                $this->components->error("Cannot port {$job->shortName()}: {$names[$index]} = 0. {$reasons[$key]}. Set a positive value in PHP before porting or keep this job on PHP.");
+                $this->components->error("Cannot port {$job->shortName()}: {$names[$index]} = 0. {$reasons[$key]}.");
                 $valid = false;
             }
+        }
+
+        if (! $valid) {
+            $this->line('Set a positive value in PHP before porting or keep this job on PHP.');
         }
 
         return $valid;
