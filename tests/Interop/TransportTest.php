@@ -37,9 +37,17 @@ final class TransportTest extends TestCase
         }
 
         $transport = Queue::connection($connection);
+        $future = $transport->later(3600, 'interop.ping', ['run_id' => 43], $queue);
         $transport->push('interop.ping', ['run_id' => 42], $queue);
         $run('pop');
-        $this->assertSame(0, $transport->size($queue), 'The foreign consumer must acknowledge the PHP job.');
+        $this->assertSame(1, $transport->size($queue), 'Only the future job should remain.');
+        $this->assertSame(1, $transport->delayedSize($queue));
+        $this->travel(3601)->seconds(function () use ($transport, $queue, $future) {
+            $job = $transport->pop($queue);
+            $this->assertNotNull($job);
+            $this->assertSame($future, $job->uuid());
+            $job->delete();
+        });
 
         // Dispatch in the past so the real worker sees a due delayed job without a sleep.
         $this->travel(-60)->seconds(function () use ($transport, $queue) {

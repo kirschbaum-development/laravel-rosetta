@@ -26,7 +26,7 @@ jobs:
           cache-dependency-path: |
             examples/contacts/apps/go/go.sum
             tests/Interop/go/go.sum
-      - run: go test $(go list ./... | grep -v /tests/)
+      - run: go test -mod=readonly ./...
       - run: go build -mod=readonly -o "$RUNNER_TEMP/worker-go" .
       - run: go build -mod=readonly -o "$RUNNER_TEMP/probe-go" .
         working-directory: tests/Interop/go
@@ -119,4 +119,5 @@ jobs:
           composer install --no-interaction --no-progress --prefer-dist
           cp .env.example .env
           php artisan key:generate
+          vendor/bin/phpunit --fail-on-empty-test-suite --fail-on-skipped
           vendor/bin/phpunit -c phpunit.parity.xml --fail-on-empty-test-suite --fail-on-skipped
