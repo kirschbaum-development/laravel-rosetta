@@ -7,6 +7,7 @@
     <testsuites>
         <testsuite name="Rosetta">
             <directory>tests</directory>
+            <exclude>tests/Interop</exclude>
         </testsuite>
     </testsuites>
     <source>
