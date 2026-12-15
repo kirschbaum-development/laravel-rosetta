@@ -4,7 +4,9 @@ namespace Rosetta\Tests;
 
 use Illuminate\Support\Facades\File;
 use Illuminate\Support\Facades\Schema;
+use Rosetta\Concerns\Portable;
 use Rosetta\Console\PortCommand;
+use Rosetta\Contracts\PortableJob;
 use Rosetta\Tests\Fixtures\Handlers\ProcessThingHandler;
 use Rosetta\Tests\Fixtures\Jobs\RetryWindow;
 use Rosetta\Tests\Fixtures\Jobs\ScoreContact;
@@ -280,6 +282,42 @@ class PortCommandTest extends TestCase
             ->assertSuccessful();
     }
 
+    public function test_zero_limits_are_rejected_before_any_port_files_are_written(): void
+    {
+        $this->usePhpApp('');
+        $registry = File::get("{$this->dir}/go/jobs/jobs.go");
+
+        foreach (['go', 'rust'] as $language) {
+            foreach ([
+                UnlimitedAttempts::class => '$tries = 0. PHP allows unlimited attempts',
+                NoTimeout::class => '$timeout = 0. PHP disables the timeout',
+                ZeroErrors::class => 'MAX_ERRORS = 0. PHP fails on the first exception',
+            ] as $class => $reason) {
+                $this->artisan('rosetta:port', ['job' => $class, 'app' => "{$this->dir}/{$language}", '--parity-test' => true, '--force' => true])
+                    ->expectsOutputToContain($reason)
+                    ->expectsOutputToContain('Set a positive value in PHP')
+                    ->assertFailed();
+                $this->assertFileDoesNotExist($this->app->storagePath("rosetta/port-{$class::jobName()}-{$language}.md"));
+            }
+        }
+
+        $this->assertSame($registry, File::get("{$this->dir}/go/jobs/jobs.go"));
+        $this->assertCount(1, File::files("{$this->dir}/go/jobs"));
+        $this->assertSame([], File::files("{$this->dir}/rust/src/jobs"));
+        $this->assertCount(1, File::allFiles("{$this->dir}/php"));
+    }
+
+    public function test_zero_retry_window_is_rejected_only_where_it_expires_immediately(): void
+    {
+        $this->artisan('rosetta:port', ['job' => ZeroWindow::class, 'app' => "{$this->dir}/rust"])
+            ->expectsOutputToContain('RETRY_FOR = 0')
+            ->assertFailed();
+        $this->assertSame([], File::files("{$this->dir}/rust/src/jobs"));
+
+        $this->artisan('rosetta:port', ['job' => ZeroWindow::class, 'app' => "{$this->dir}/go"])->assertSuccessful();
+        $this->assertStringContainsString('Backoff: []time.Duration{0}, RetryFor: 0', File::get("{$this->dir}/go/jobs/zero_window.go"));
+    }
+
     public function test_it_refuses_jobs_that_are_not_portable_and_apps_it_does_not_know(): void
     {
         $this->artisan('rosetta:port', ['job' => ProcessThingHandler::class, 'app' => "{$this->dir}/go"])
@@ -307,4 +345,34 @@ class PortCommandTest extends TestCase
 
         return $status;
     }
+}
+
+class UnlimitedAttempts implements PortableJob
+{
+    use Portable;
+
+    public int $tries = 0;
+}
+
+class NoTimeout implements PortableJob
+{
+    use Portable;
+
+    public int $timeout = 0;
+}
+
+class ZeroErrors implements PortableJob
+{
+    use Portable;
+
+    public const MAX_ERRORS = 0;
+}
+
+class ZeroWindow implements PortableJob
+{
+    use Portable;
+
+    public const RETRY_FOR = 0;
+
+    public int $backoff = 0;
 }

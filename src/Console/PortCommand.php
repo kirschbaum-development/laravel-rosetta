@@ -62,6 +62,11 @@ class PortCommand extends Command
         }
 
         $job = JobSource::read($class, $this->laravel->path());
+
+        if (! $this->canPortPolicy($job, $app)) {
+            return self::FAILURE;
+        }
+
         $root = $this->root($this->laravel->basePath(), $app->path);
         $relative = function (string $path) use ($root): string {
             $path = (string) (realpath($path) ?: $path);
@@ -127,6 +132,31 @@ class PortCommand extends Command
         $this->newLine();
 
         return self::SUCCESS;
+    }
+
+    private function canPortPolicy(JobSource $job, TargetApp $app): bool
+    {
+        $go = $app->language === 'go';
+        $reasons = [
+            'tries' => 'PHP allows unlimited attempts, but '.($go ? 'Go allows one attempt' : 'Rust requires at least one attempt'),
+            'timeout' => 'PHP disables the timeout, but '.($go ? 'Go uses its default timeout' : 'Rust sets a zero-duration timeout'),
+            'maxExceptions' => 'PHP fails on the first exception, but '.($go ? 'Go disables the exception limit' : 'Rust requires at least one max error'),
+        ];
+
+        if (! $go) {
+            $reasons['retryFor'] = 'PHP disables the retry window, but Rust treats it as already expired';
+        }
+
+        $valid = true;
+        $names = $job->policyNames();
+        foreach (array_keys($job->policy) as $index => $key) {
+            if ($job->policy[$key] === 0 && isset($reasons[$key])) {
+                $this->components->error("Cannot port {$job->shortName()}: {$names[$index]} = 0. {$reasons[$key]}. Set a positive value in PHP before porting or keep this job on PHP.");
+                $valid = false;
+            }
+        }
+
+        return $valid;
     }
 
     /**
