@@ -135,8 +135,9 @@ class ForeignWorkerTest extends TestCase
         $this->assertDirectoryDoesNotExist($seen['cwd']);
 
         // Rosetta's settings, overridden by the test's.
-        $this->assertSame('redis://127.0.0.1:6379', $seen['env']['REDIS_URL']);
-        $this->assertSame('15', $seen['env']['REDIS_DB']);
+        $redis = config('database.redis.rosetta');
+        $this->assertSame("redis://{$redis['host']}:{$redis['port']}", $seen['env']['REDIS_URL']);
+        $this->assertSame((string) $redis['database'], $seen['env']['REDIS_DB']);
         $this->assertSame($queue, $seen['env']['REDIS_QUEUE']);
         $this->assertSame('redis', $seen['env']['QUEUE_CONNECTION']);
         $this->assertSame('testing', $seen['env']['APP_ENV']);

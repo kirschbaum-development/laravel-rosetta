@@ -29,7 +29,7 @@ class ZeroConfigTest extends Orchestra
         $app['config']->set('database.redis.options.prefix', 'laravel-database-');
         $app['config']->set('database.redis.default', [
             'host' => env('ROSETTA_TEST_REDIS_HOST', '127.0.0.1'),
-            'port' => 6379,
+            'port' => (int) env('ROSETTA_TEST_REDIS_PORT', 6379),
             'database' => env('ROSETTA_TEST_REDIS_DB', 15),
         ]);
         $app['config']->set('queue.failed.driver', 'null');
