@@ -31,6 +31,19 @@ return [
 
     /*
     |--------------------------------------------------------------------------
+    | Job reservation (seconds)
+    |--------------------------------------------------------------------------
+    |
+    | PHP workers do not renew reservations. Keep this several seconds above
+    | the longest PHP job or worker timeout to avoid duplicate processing.
+    | This applies to both queue connections Rosetta defines for you.
+    |
+    */
+
+    'retry_after' => (int) env('ROSETTA_RETRY_AFTER', 90),
+
+    /*
+    |--------------------------------------------------------------------------
     | Shared database (optional)
     |--------------------------------------------------------------------------
     |

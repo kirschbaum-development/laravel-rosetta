@@ -49,6 +49,29 @@ class ListCommand extends Command
             ], array_values($jobs)),
         );
 
+        foreach ($jobs as $job) {
+            if (! $job->handledHere || $job->timeout === null) {
+                continue;
+            }
+
+            $connection = $job->connection ?? config('rosetta.connection') ?? config('queue.default');
+            $queue = config("queue.connections.{$connection}");
+
+            if (! in_array($queue['driver'] ?? null, ['rosetta-redis', 'rosetta-database'], true)) {
+                continue;
+            }
+
+            $retryAfter = (int) ($queue['retry_after'] ?? 90);
+
+            if ($job->timeout >= $retryAfter) {
+                $this->components->warn(
+                    "{$job->name}: timeout {$job->timeout}s, {$connection} retry_after {$retryAfter}s. "
+                    .'Another worker may pick up the job while PHP is still running it. '
+                    .'Set retry_after several seconds above the timeout (ROSETTA_RETRY_AFTER for default connections).'
+                );
+            }
+        }
+
         return self::SUCCESS;
     }
 

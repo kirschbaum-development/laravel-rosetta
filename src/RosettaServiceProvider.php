@@ -70,7 +70,7 @@ class RosettaServiceProvider extends ServiceProvider
         $queue = [
             // `queue:work` reads the queue name from here: this app's name.
             'queue' => $config->get('rosetta.queue') ?? $this->app->make(Registry::class)->app() ?? 'default',
-            'retry_after' => 90,
+            'retry_after' => $config->get('rosetta.retry_after', 90),
             'after_commit' => false,
         ];
 
