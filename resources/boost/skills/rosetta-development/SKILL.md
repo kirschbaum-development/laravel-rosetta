@@ -84,8 +84,11 @@ You'll compare the Go or Rust run against this baseline. The PHP `handle()` stay
 
 ### 3. Install rosetta/laravel
 
+If the package is already installed, use that version. Otherwise, install the development branch from GitHub in the PHP app:
+
 ```bash
-composer require rosetta/laravel
+composer config repositories.rosetta vcs https://github.com/kirschbaum-development/laravel-rosetta
+composer require rosetta/laravel:dev-main
 ```
 
 There's nothing to configure. Rosetta reuses the app's default Redis connection without its key prefix, because Go and Rust don't prefix queue keys. It defines a `rosetta` queue connection for portable jobs. Check that the install works with `php artisan list rosetta`: it should show the `rosetta:*` commands.

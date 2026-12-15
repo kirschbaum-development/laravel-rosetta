@@ -1,8 +1,29 @@
-# Rosetta
+![Rosetta by Kirschbaum](screenshots/rosetta.png)
 
-**Run a slow Laravel PHP job in Go or Rust, on Redis or a shared database.**
+# Run a Laravel PHP job in Go or Rust
 
-Keep the PHP dispatch call. Rosetta writes the JSON jobs that Laravel Go and Laravel Rust already understand. Their stock workers run the jobs, and PHP can consume jobs sent the other way. Install Rosetta only in PHP.
+Keep your PHP dispatch call and your existing Redis or database queue. Rosetta writes the JSON jobs that Laravel Go and Laravel Rust already understand. Their stock workers run the jobs, and PHP can consume jobs sent the other way. Install Rosetta only in PHP.
+
+## Onboard your agent
+
+Paste this into your coding agent from your Laravel project. Replace `FindDuplicateContacts` with your job and `Go` with `Rust` if you prefer.
+
+```text
+Move my FindDuplicateContacts queue job to Laravel Go using Rosetta.
+Keep dispatching from PHP and keep the PHP implementation for rollback.
+
+Follow the setup checklist in this repository:
+https://github.com/kirschbaum-development/laravel-rosetta/blob/main/resources/boost/skills/rosetta-development/SKILL.md
+
+Inspect the job, record a PHP baseline on test data, then install Rosetta
+and configure a dedicated queue. Ask before creating a new worker app.
+Run the rosetta:port Artisan command with --parity-test for this job and
+the worker app. Read the generated prompt and implement the handler.
+Compare both workers on the same test data, including a failure case.
+Show me the results, how to start the worker, and how to roll back.
+```
+
+Already using Laravel Boost? [Install the Rosetta skill](docs/migration.md#laravel-boost) once, then ask your agent to move a job by name. Prefer to do it yourself? [Start with the walkthrough](#move-your-first-job).
 
 ## One job, three workers
 

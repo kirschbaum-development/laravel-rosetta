@@ -1,0 +1,9 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 -7 160 160" fill="none" stroke-width="2.2" role="img" aria-labelledby="title">
+  <title id="title">Rosetta — one job shared by three runtimes</title>
+  <g stroke="#fff">
+    <circle cx="80" cy="54" r="51"/>
+    <circle cx="57.5" cy="93" r="51"/>
+    <circle cx="102.5" cy="93" r="51"/>
+  </g>
+  <path stroke="#ff9248" stroke-linejoin="round" d="M80 62 96 71V89L80 98 64 89V71ZM64 71 80 80 96 71M80 80V98"/>
+</svg>
