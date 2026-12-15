@@ -1,0 +1,36 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<phpunit xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xsi:noNamespaceSchemaLocation="vendor/phpunit/phpunit/phpunit.xsd" bootstrap="vendor/autoload.php" colors="true">
+  <!-- Parity tests: run with `vendor/bin/phpunit -c phpunit.parity.xml`. They need the Go or Rust toolchain (or a prebuilt worker), Redis, and test databases, so the default phpunit.xml leaves them out. Point every database below at a test database. -->
+  <testsuites>
+    <testsuite name="Parity">
+      <directory>tests/Parity</directory>
+    </testsuite>
+  </testsuites>
+  <source>
+    <include>
+      <directory>app</directory>
+    </include>
+  </source>
+  <php>
+    <env name="APP_ENV" value="testing"/>
+    <env name="APP_MAINTENANCE_DRIVER" value="file"/>
+    <env name="BCRYPT_ROUNDS" value="4"/>
+    <env name="BROADCAST_CONNECTION" value="null"/>
+    <env name="CACHE_STORE" value="array"/>
+    <env name="DB_CONNECTION" value="sqlite"/>
+    <env name="DB_DATABASE" value=":memory:"/>
+    <env name="DB_URL" value=""/>
+    <env name="MAIL_MAILER" value="array"/>
+    <env name="QUEUE_CONNECTION" value="sync"/>
+    <env name="SESSION_DRIVER" value="array"/>
+    <env name="PULSE_ENABLED" value="false"/>
+    <env name="TELESCOPE_ENABLED" value="false"/>
+    <env name="NIGHTWATCH_ENABLED" value="false"/>
+    <!-- Test databases and Redis only: the parity tests truncate the CRM's tables. bin/setup creates them. -->
+    <env name="CRM_DB_DATABASE" value="rosetta_crm_test"/>
+    <env name="CRM_CONTACTS" value="1500"/>
+    <env name="REDIS_DB" value="13"/>
+    <env name="GO_TEST_DATABASE_URL" value="postgres://postgres@127.0.0.1/rosetta_go_test"/>
+    <env name="RUST_TEST_DATABASE_URL" value="postgres://postgres@127.0.0.1/rosetta_rust_test"/>
+  </php>
+</phpunit>

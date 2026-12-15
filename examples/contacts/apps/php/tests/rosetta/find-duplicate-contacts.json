@@ -1,0 +1,7 @@
+{
+    "version": 1,
+    "job": "find-duplicate-contacts",
+    "data": {
+        "run_id": 42
+    }
+}

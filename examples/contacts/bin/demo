@@ -1,0 +1,46 @@
+#!/usr/bin/env bash
+#
+# Run the demo: the PHP CRM's web UI and the queue workers, in one terminal.
+#
+#   bin/demo            then open http://localhost:8800
+#
+# Run bin/setup once first.
+
+set -euo pipefail
+
+ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
+PORT="${PORT:-8800}"
+
+# Stop every process this script started (workers, web server, log pipes).
+descendants() {
+  local child
+  for child in $(pgrep -P "$1"); do
+    descendants "$child"
+    echo "$child"
+  done
+}
+cleanup() {
+  trap - EXIT INT TERM
+  local pids
+  pids=$(descendants $$)
+  [ -n "$pids" ] && kill $pids 2>/dev/null || true
+  wait 2>/dev/null || true
+}
+trap cleanup EXIT INT TERM
+
+# Run a command, prefixing each line of its output with a colored label.
+run() {
+  local label="$1" color="$2" dir="$3"
+  shift 3
+  (cd "$dir" && exec "$@" 2>&1) | awk -v p="$(printf '\033[1;%sm%-5s\033[0m │ ' "$color" "$label")" '{ print p $0; fflush() }' &
+}
+
+printf '\033[1;34m==>\033[0m Starting the CRM and the PHP, Go and Rust workers\n'
+
+run web  37 "$ROOT/apps/php"  php artisan serve --port="$PORT" --no-reload
+run php  35 "$ROOT/apps/php"  php artisan queue:work rosetta --queue=php --timeout=600 --sleep=1
+run go   36 "$ROOT/apps/go"   ./worker-go queue:work redis --sleep=1
+run rust 33 "$ROOT/apps/rust" ./target/release/rust-app queue:work redis --sleep=1
+
+printf '\n  \033[1mOpen http://localhost:%s\033[0m\n\n' "$PORT"
+wait

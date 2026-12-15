@@ -1,0 +1,70 @@
+# Find duplicate contacts in PHP, Go and Rust
+
+Run one portable Laravel job on three workers. The [PHP dashboard](apps/php/app/Http/Controllers/DuplicatesController.php)
+creates a run in PostgreSQL and sends `find-duplicate-contacts` with `{"run_id":42}`
+to the selected Redis queue:
+
+```php
+FindDuplicateContacts::dispatch($runId)->onQueue($engine);
+```
+
+The [PHP job](apps/php/app/Jobs/FindDuplicateContacts.php), [Go port](apps/go/jobs/find_duplicate_contacts.go)
+and [Rust port](apps/rust/src/jobs/find_duplicate_contacts.rs) read the same contacts,
+compare names starting with the same letter and save pairs scoring at least
+0.93 on Jaro-Winkler similarity. Only PHP depends on Rosetta. Composer links
+the package at the root of this checkout.
+
+## Run
+
+Use a repository checkout with Bash, PHP 8.3+ (PhpRedis, PDO PostgreSQL and
+PDO SQLite), Composer, Go 1.27 and Rust 1.99+ with Cargo. Start disposable
+PostgreSQL and Redis instances. The scripts expect PostgreSQL at `127.0.0.1:5432`
+as `postgres` without a password, `psql` and `createdb` on your path, and
+Redis at `127.0.0.1:6379` with databases 6 (demo) and 13 (parity) available.
+
+**Setup reseeds the CRM**, truncating contacts, runs and pairs. Reserve
+`rosetta_crm`, `rosetta_go`, `rosetta_rust` and their `_test` counterparts
+for this example. PHP keeps its own framework tables in SQLite.
+
+```bash
+cd examples/contacts
+bin/setup
+bin/demo
+```
+
+Open <http://localhost:8800>. Choose **Find duplicates in PHP**, wait for
+`finished`, then repeat for **Go** and **Rust**. Ctrl-C stops the server and
+workers. Restart `bin/demo` without setup to keep your run history.
+
+## Benchmark
+
+The deterministic seed creates 20,000 contacts and 17,312,117 candidate
+pairs. For a quick smoke test use `CRM_CONTACTS=1500 bin/setup` instead.
+
+1. Run one worker at a time. Warm each up once, then take the median of
+   three runs per language on the same machine with the same seed.
+2. Compare **Matching** for the algorithm alone. **Total** includes queue
+   wait, reads and writes; timestamps have second-level precision. The
+   dashboard shows the last 12 runs.
+3. Compare duplicate counts and checksums. The reference seed produced
+   181,231 matches and checksum `892659851`. The checksum covers ordered
+   pair IDs, not scores. Use the parity suite for an exact comparison.
+
+## Check parity
+
+After setup, from `examples/contacts`:
+
+```bash
+cd apps/php
+vendor/bin/phpunit
+ROSETTA_WORKER_GO="$PWD/../go/worker-go" \
+ROSETTA_WORKER_RUST="$PWD/../rust/target/release/rust-app" \
+vendor/bin/phpunit -c phpunit.parity.xml
+```
+
+The [parity suite](apps/php/tests/Parity/FindDuplicateContactsParityTest.php)
+reseeds `rosetta_crm_test` with 1,500 contacts plus three known cases. It
+compares run metadata, every ordered pair and the stored score against PHP,
+then checks failure handling for an empty name. Omit the two binary overrides
+to rebuild from source. Run the worker unit tests with `go test ./...` in
+`apps/go` and `cargo test --locked --release --lib` in `apps/rust`.
