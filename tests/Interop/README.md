@@ -15,4 +15,6 @@ cargo build --locked --manifest-path tests/Interop/rust/Cargo.toml
 ROSETTA_PROBE="$PWD/tests/Interop/rust/target/debug/rosetta-interop" vendor/bin/phpunit tests/Interop/TransportTest.php
 ```
 
+The workflow also compiles a generated Go consumer. To reproduce that check, run `php bin/rosetta generate --config=tests/Interop/go/rosetta.json` and `go -C tests/Interop/go test -mod=readonly ./generated`.
+
 When upgrading a framework, update the probe and reference app together and rerun both checks. Keep the captured payloads in `tests/Fixtures/payloads` as compatibility cases for jobs still in flight.
