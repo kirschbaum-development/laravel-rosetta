@@ -38,7 +38,8 @@
   @keyframes stripes { to { background-position:28px 0; } }
   .lane .time { font:700 20px ui-monospace, Menlo, monospace; text-align:right; letter-spacing:-.02em; }
   .lane .time small { display:block; font:500 12px system-ui; color:var(--muted); letter-spacing:0; }
-  .speedup { margin-top:14px; font-size:15px; } .speedup b { font-size:26px; letter-spacing:-.02em; }
+  .speedup { margin-top:14px; font-size:15px; }
+  .clear:disabled { opacity:.5; cursor:not-allowed; }
   table { width:100%; border-collapse:collapse; font-size:14px; }
   th, td { text-align:left; padding:9px 10px; border-bottom:1px solid var(--line); white-space:nowrap; }
   th { color:var(--muted); font-size:12px; text-transform:uppercase; letter-spacing:.05em; }
@@ -85,6 +86,7 @@
       </div>
       <div class="card">
         <div class="row"><h2>History</h2><button class="clear" id="clear">Clear runs</button></div>
+        <p id="clear-error" role="alert"></p>
         <div class="scroll"><table>
           <thead><tr><th>#</th><th>Ran in</th><th>Status</th><th class="num">Matching</th><th class="num">Total</th><th class="num">Duplicates</th><th class="num">Checksum</th></tr></thead>
           <tbody id="history"><tr><td colspan="7" class="empty">No runs yet.</td></tr></tbody>
@@ -100,7 +102,18 @@ const names = { php: 'PHP', go: 'Go', rust: 'Rust', default: 'Default' };
 let state = { runs: [], samples: [] }, offset = 0;
 
 const post = (url, body = {}) => fetch(url, { method: 'POST', headers: { 'X-CSRF-TOKEN': csrf, 'Content-Type': 'application/json', 'Accept': 'application/json' }, body: JSON.stringify(body) });
-document.getElementById('clear').addEventListener('click', () => post('/duplicates/clear').then(poll));
+const clearButton = document.getElementById('clear');
+clearButton.addEventListener('click', async () => {
+  const error = document.getElementById('clear-error');
+  error.textContent = '';
+  try {
+    const response = await post('/duplicates/clear');
+    if (!response.ok) error.textContent = (await response.json()).message;
+  } catch {
+    error.textContent = 'Could not clear history. Please try again.';
+  }
+  await poll();
+});
 
 const fmt = n => n == null ? '–' : Number(n).toLocaleString('en-US');
 const secs = ms => ms == null ? '–' : (ms / 1000).toFixed(ms < 10000 ? 2 : 1) + 's';
@@ -128,12 +141,8 @@ function render() {
       <div class="time">${secs(ms)}<small>${label}</small></div></div>`;
   }).join('');
 
-  // Compare PHP with the newest finished Go or Rust run.
-  const php = lanes.find(l => l.engine === 'php' && l.status === 'finished');
-  const fast = lanes.filter(l => l.engine !== 'php' && l.status === 'finished').sort((a, b) => b.id - a.id)[0];
-  document.getElementById('speedup').innerHTML = php && fast
-    ? `<b>${(php.compute_ms / fast.compute_ms).toFixed(0)}× faster</b> matching in ${names[fast.engine]} than in PHP (${secs(php.compute_ms)} → ${secs(fast.compute_ms)}), with ${php.checksum === fast.checksum ? 'matching checksums ✓' : 'different checksums ✗'}`
-    : '';
+  clearButton.disabled = runs.some(run => run.status === 'queued' || run.status === 'running');
+  document.getElementById('speedup').textContent = state.comparison ?? '';
 
   const compared = runs.find(r => r.compared);
   document.getElementById('pairs').textContent = compared ? fmt(compared.compared) : '–';
