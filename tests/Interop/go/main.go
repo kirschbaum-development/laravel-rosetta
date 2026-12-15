@@ -2,7 +2,6 @@ package main
 
 import (
 	"context"
-	"encoding/json/v2"
 	"errors"
 	"fmt"
 	"os"
@@ -19,8 +18,14 @@ type Ping struct {
 	RunID int `json:"run_id"`
 }
 
-func (Ping) JobName() string              { return "interop.ping" }
-func (Ping) Handle(context.Context) error { return nil }
+func (Ping) JobName() string { return "interop.ping" }
+
+func (p Ping) Handle(context.Context) error {
+	if p.RunID != 42 {
+		return fmt.Errorf("interop.ping: expected run_id 42, got %d", p.RunID)
+	}
+	return nil
+}
 
 func main() {
 	if err := run(os.Args[1:]); err != nil {
@@ -65,13 +70,6 @@ func run(args []string) error {
 		driver = queue.NewDatabaseDriver(conn, "jobs")
 	}
 
-	if action == "push" {
-		return push(ctx, driver, name)
-	}
-	return pop(ctx, driver, name)
-}
-
-func push(ctx context.Context, driver queue.Driver, name string) error {
 	q, err := queue.New(queue.Config{
 		Default: "probe",
 		Connections: map[string]queue.Connection{
@@ -82,38 +80,34 @@ func push(ctx context.Context, driver queue.Driver, name string) error {
 	if err != nil {
 		return err
 	}
-	_, err = q.Dispatch(ctx, Ping{RunID: 42})
-	return err
+	if action == "push" {
+		_, err = q.Dispatch(ctx, Ping{RunID: 42})
+		return err
+	}
+	return pop(ctx, q, name)
 }
 
-func pop(ctx context.Context, driver queue.Driver, name string) error {
-	job, err := driver.Reserve(ctx, []string{name})
+func pop(ctx context.Context, q *queue.Queue, name string) error {
+	worker, err := q.Worker("probe")
+	if err != nil {
+		return err
+	}
+	job, err := worker.Reserve(ctx, []string{name})
 	if err != nil {
 		return err
 	}
 	if job == nil {
 		return fmt.Errorf("no available job on %q", name)
 	}
-	var payload struct {
-		Version      int            `json:"version"`
-		ID           string         `json:"id"`
-		Job          string         `json:"job"`
-		Data         map[string]int `json:"data"`
-		DispatchedAt int64          `json:"dispatched_at"`
-	}
-	if err := json.Unmarshal(job.Payload(), &payload); err != nil {
-		return fmt.Errorf("decode reserved job: %w", err)
-	}
-	if payload.Version != 1 || payload.ID == "" || payload.DispatchedAt <= 0 ||
-		payload.Job != "interop.ping" || len(payload.Data) != 1 || payload.Data["run_id"] != 42 {
-		return errors.New("expected a portable v1 interop.ping with data {\"run_id\":42}")
-	}
-	deleted, err := job.Delete(ctx)
+	result, err := worker.Process(ctx, job)
 	if err != nil {
 		return err
 	}
-	if !deleted {
-		return errors.New("lost reservation before acknowledgement")
+	if result.Err != nil {
+		return result.Err
+	}
+	if result.Name != (Ping{}).JobName() || result.Outcome != queue.Succeeded {
+		return fmt.Errorf("expected interop.ping to succeed, got %q: %s", result.Name, result.Outcome)
 	}
 	return nil
 }
