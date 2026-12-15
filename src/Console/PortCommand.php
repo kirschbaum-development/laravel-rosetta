@@ -75,7 +75,7 @@ class PortCommand extends Command
         };
 
         $this->newLine();
-        $this->components->twoColumnDetail('<fg=gray>Job</>', "{$job->name}, on the \"".($job->queue ?? 'default')."\" queue, to the {$app->label()} app");
+        $this->components->twoColumnDetail('<fg=gray>Job</>', "{$job->name}, on the \"{$job->queue}\" queue, to the {$app->label()} app");
 
         $jobFile = $app->jobFile($job);
 
@@ -263,39 +263,32 @@ class PortCommand extends Command
 
     private function warnings(JobSource $job, TargetApp $app): void
     {
-        $queue = $job->queue ?? 'default';
-        $workerQueue = $app->workerQueue();
-
         if (! $job->handles) {
             $this->components->warn("{$job->shortName()} has no handle() method, so the prompt has no PHP logic to port.");
         }
 
-        if ($workerQueue !== null && $workerQueue !== $queue) {
-            $this->components->warn("The {$app->label()} worker reads the \"{$workerQueue}\" queue (REDIS_QUEUE), but the job goes to \"{$queue}\".");
+        if ($job->truncated) {
+            $this->components->warn('The job uses a lot of code: the prompt includes the first files only.');
         }
 
-        // The rest only applies when this app's portable jobs go through Redis.
-        $connection = config('queue.connections.rosetta');
+        $worker = $app->workerQueue($job);
 
-        if (($connection['driver'] ?? null) !== 'rosetta-redis' || ! $app->hasEnv()) {
+        if ($worker === null || ! $app->hasEnv()) {
             return;
+        }
+
+        if ($worker['queue'] !== null && $worker['queue'] !== $job->queue) {
+            $this->components->warn("The {$app->label()} worker reads the \"{$worker['queue']}\" queue ({$worker['key']}), but the job goes to \"{$job->queue}\".");
         }
 
         $queueConnection = $app->env('QUEUE_CONNECTION');
 
-        if ($queueConnection !== null && $queueConnection !== 'redis') {
-            $this->components->warn("The {$app->label()} app's QUEUE_CONNECTION is \"{$queueConnection}\": set it to \"redis\" so its worker reads the jobs this app sends.");
+        if ($queueConnection !== null && $queueConnection !== $worker['connection']) {
+            $this->components->warn("The {$app->label()} app's QUEUE_CONNECTION is \"{$queueConnection}\": set it to \"{$worker['connection']}\" so its worker reads the jobs this app sends.");
         }
 
-        $here = (string) (config('database.redis.'.($connection['connection'] ?? 'rosetta').'.database') ?? '0');
-        $there = $app->env('REDIS_DB') ?? '0';
-
-        if ($here !== $there) {
-            $this->components->warn("The {$app->label()} app uses Redis database {$there} (REDIS_DB), but this app sends jobs to database {$here}. Use the same one in both.");
-        }
-
-        if ($job->truncated) {
-            $this->components->warn('The job uses a lot of code: the prompt includes the first files only.');
+        if ($job->redisDatabase !== null && ($there = $app->env('REDIS_DB') ?? '0') !== $job->redisDatabase) {
+            $this->components->warn("The {$app->label()} app uses Redis database {$there} (REDIS_DB), but this app sends jobs to database {$job->redisDatabase}. Use the same one in both.");
         }
     }
 }

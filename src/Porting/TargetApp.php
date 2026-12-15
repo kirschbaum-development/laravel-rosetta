@@ -71,11 +71,18 @@ final class TargetApp
     }
 
     /**
-     * The queue this app's worker reads, from REDIS_QUEUE in its .env.
+     * The worker settings for the PHP job's transport, even if this app's
+     * QUEUE_CONNECTION still points somewhere else.
+     *
+     * @return array{connection: string, key: string, queue: ?string}|null
      */
-    public function workerQueue(): ?string
+    public function workerQueue(JobSource $job): ?array
     {
-        return $this->env('REDIS_QUEUE');
+        return match ($job->queueDriver) {
+            'rosetta-redis' => ['connection' => 'redis', 'key' => 'REDIS_QUEUE', 'queue' => $this->env('REDIS_QUEUE')],
+            'rosetta-database' => ['connection' => 'database', 'key' => 'DB_QUEUE', 'queue' => $this->env('DB_QUEUE')],
+            default => null,
+        };
     }
 
     public function hasEnv(): bool

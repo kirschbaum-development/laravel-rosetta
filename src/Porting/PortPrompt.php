@@ -34,8 +34,6 @@ final class PortPrompt
         $registry = $this->path($this->app->registryFile());
         $appPath = $this->path($this->app->path);
         $phpFile = $this->path($this->job->file);
-        $queue = $this->job->queue ?? 'default';
-        $workerQueue = $this->app->workerQueue();
         $agents = is_file("{$this->app->path}/AGENTS.md") ? "{$appPath}/AGENTS.md" : null;
 
         $handle = $go ? '`Handle(ctx)`' : 'its `handle(self)` method';
@@ -52,11 +50,6 @@ final class PortPrompt
             ? ($go ? "- `{$registry}`: `{$class}{}` added to `jobs.All`." : "- `{$registry}`: `pub mod ".basename($jobFile, '.rs').';` added.')
             : "- **Not done:** register the job yourself in `{$registry}`".($go ? ' (add it to `jobs.All`).' : '.');
         $maps = $go ? 'Go maps don\'t' : 'Rust `HashMap`s don\'t';
-        $worker = $workerQueue === null
-            ? "Check that the {$lang} app's worker reads the `{$queue}` queue (`REDIS_QUEUE` in `{$appPath}/.env`)."
-            : ($workerQueue === $queue
-                ? "The {$lang} app's worker reads it (`REDIS_QUEUE={$queue}` in `{$appPath}/.env`)."
-                : "**The {$lang} app's worker reads `{$workerQueue}`, not `{$queue}`** (`REDIS_QUEUE` in `{$appPath}/.env`). Point out the mismatch in your summary; don't change it yourself.");
 
         $steps = [];
 
@@ -109,7 +102,7 @@ final class PortPrompt
 
         - **PHP class:** `{$this->job->class}`, in `{$phpFile}`.
         - **Name on the queue:** `{$this->job->name}`.
-        - **Queue:** `{$queue}`. {$worker}
+        - **Queue:** `{$this->job->queue}`. {$this->workerNote($appPath)}
         - **What the {$lang} worker receives:**
 
         ```json
@@ -150,6 +143,36 @@ final class PortPrompt
 
         {$this->code()}
         MD;
+    }
+
+    private function workerNote(string $appPath): string
+    {
+        $lang = $this->app->label();
+        $queue = $this->job->queue;
+        $worker = $this->app->workerQueue($this->job);
+
+        if ($worker === null) {
+            return "Check that the {$lang} app's worker uses the same queue connection as PHP and reads the `{$queue}` queue.";
+        }
+
+        $key = $worker['key'];
+        $connection = $this->app->env('QUEUE_CONNECTION');
+        $expected = $worker['connection'];
+        $mismatch = "Point out the mismatch in your summary; don't change it yourself.";
+
+        if ($connection !== null && $connection !== $expected) {
+            return "**The {$lang} app uses `QUEUE_CONNECTION={$connection}`.** The job needs `QUEUE_CONNECTION={$expected}` and `{$key}={$queue}` in `{$appPath}/.env`. {$mismatch}";
+        }
+
+        if ($worker['queue'] !== null && $worker['queue'] !== $queue) {
+            return "**The {$lang} app's worker reads `{$worker['queue']}`, not `{$queue}`** (`{$key}` in `{$appPath}/.env`). {$mismatch}";
+        }
+
+        if ($worker['queue'] === null || $connection === null) {
+            return "Check that the {$lang} app's worker reads the `{$queue}` queue (`{$key}` in `{$appPath}/.env`, with `QUEUE_CONNECTION={$expected}`).";
+        }
+
+        return "The {$lang} app's worker reads it (`{$key}={$queue}` in `{$appPath}/.env`).";
     }
 
     private function database(): string

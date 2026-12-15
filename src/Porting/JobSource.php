@@ -11,6 +11,7 @@ use ReflectionClass;
 use Rosetta\Contracts\PortableData;
 use Rosetta\Contracts\PortableJob;
 use Rosetta\JobDefinition;
+use Rosetta\Registry;
 use Rosetta\Support\Field;
 use Rosetta\Support\PayloadMapper;
 use Throwable;
@@ -36,7 +37,7 @@ final class JobSource
         public readonly string $class,
         public readonly string $file,
         public readonly string $name,
-        public readonly ?string $queue,
+        public readonly string $queue,
         public readonly array $fields,
         public readonly array $sources,
         public readonly bool $truncated,
@@ -45,6 +46,8 @@ final class JobSource
         public readonly array $connections,
         public readonly array $tables,
         public readonly array $policy = [],
+        public readonly ?string $queueDriver = null,
+        public readonly ?string $redisDatabase = null,
     ) {}
 
     /**
@@ -55,6 +58,12 @@ final class JobSource
     {
         $reflection = new ReflectionClass($class);
         $definition = JobDefinition::fromClass($class);
+        $registry = app(Registry::class);
+        $route = $registry->find($definition->name) ?? $definition;
+        $connection = $route->connection ?? config('rosetta.connection') ?? config('queue.default');
+        $config = config("queue.connections.{$connection}");
+        $driver = $config['driver'] ?? null;
+
         [$sources, $truncated] = self::sources($class, realpath($appPath) ?: $appPath);
         $code = implode("\n", array_map(fn (string $file) => (string) file_get_contents($file), $sources));
         [$connections, $tables] = self::database($code, array_keys($sources));
@@ -63,7 +72,11 @@ final class JobSource
             class: $class,
             file: (string) $reflection->getFileName(),
             name: $definition->name,
-            queue: $definition->queue,
+            queue: $route->queue ?? $config['queue'] ?? $registry->app() ?? 'default',
+            queueDriver: $driver,
+            redisDatabase: $driver === 'rosetta-redis'
+                ? (string) (config('database.redis.'.($config['connection'] ?? 'default').'.database') ?? '0')
+                : null,
             fields: PayloadMapper::describe($class),
             sources: $sources,
             truncated: $truncated,

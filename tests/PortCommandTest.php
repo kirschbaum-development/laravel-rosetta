@@ -282,6 +282,60 @@ class PortCommandTest extends TestCase
             ->assertSuccessful();
     }
 
+    public function test_a_matching_database_worker_ignores_redis_settings(): void
+    {
+        config(['rosetta.connection' => 'rosetta-database']);
+        File::put("{$this->dir}/go/.env", "QUEUE_CONNECTION=database\nDB_QUEUE=go\nREDIS_QUEUE=other\nREDIS_DB=0\n");
+
+        $this->artisan('rosetta:port', ['job' => ScoreContact::class, 'app' => "{$this->dir}/go"])
+            ->doesntExpectOutputToContain('WARN')
+            ->assertSuccessful();
+
+        $prompt = File::get($this->app->storagePath('rosetta/port-score-contact-go.md'));
+        $this->assertStringContainsString('The Go app\'s worker reads it (`DB_QUEUE=go`', $prompt);
+        $this->assertStringNotContainsString('REDIS_QUEUE', $prompt);
+    }
+
+    public function test_the_job_connection_overrides_rosetta_and_supplies_the_default_queue(): void
+    {
+        config(['queue.connections.shared' => ['driver' => 'rosetta-database', 'queue' => 'reports']]);
+        File::put("{$this->dir}/rust/.env", "QUEUE_CONNECTION=redis\nDB_QUEUE=other\nREDIS_QUEUE=reports\n");
+
+        $this->artisan('rosetta:port', ['job' => DatabaseReport::class, 'app' => "{$this->dir}/rust"])
+            ->expectsOutputToContain('The Rust worker reads the "other" queue (DB_QUEUE), but the job goes to "reports".')
+            ->expectsOutputToContain('The Rust app\'s QUEUE_CONNECTION is "redis": set it to "database"')
+            ->doesntExpectOutputToContain('REDIS_DB')
+            ->assertSuccessful();
+
+        $prompt = File::get($this->app->storagePath('rosetta/port-database-report-rust.md'));
+        $this->assertStringContainsString('**Queue:** `reports`', $prompt);
+        $this->assertStringContainsString('`QUEUE_CONNECTION=database` and `DB_QUEUE=reports`', $prompt);
+    }
+
+    public function test_the_prompt_checks_the_laravel_default_connection_when_rosetta_has_none(): void
+    {
+        config(['rosetta.connection' => null, 'queue.default' => 'rosetta-database']);
+
+        $this->artisan('rosetta:port', ['job' => ScoreContact::class, 'app' => "{$this->dir}/rust"])->assertSuccessful();
+
+        $prompt = File::get($this->app->storagePath('rosetta/port-score-contact-rust.md'));
+        $this->assertStringContainsString('Check that the Rust app\'s worker reads the `go` queue (`DB_QUEUE`', $prompt);
+        $this->assertStringNotContainsString('REDIS_QUEUE', $prompt);
+    }
+
+    public function test_redis_checks_use_the_selected_connections_database(): void
+    {
+        config([
+            'rosetta.connection' => 'custom',
+            'queue.connections.custom' => ['driver' => 'rosetta-redis', 'connection' => 'workers'],
+            'database.redis.workers.database' => 8,
+        ]);
+
+        $this->artisan('rosetta:port', ['job' => ScoreContact::class, 'app' => "{$this->dir}/go"])
+            ->expectsOutputToContain('The Go app uses Redis database 15 (REDIS_DB), but this app sends jobs to database 8.')
+            ->assertSuccessful();
+    }
+
     public function test_zero_limits_are_rejected_before_any_port_files_are_written(): void
     {
         $this->usePhpApp('');
@@ -352,6 +406,15 @@ class UnlimitedAttempts implements PortableJob
     use Portable;
 
     public int $tries = 0;
+}
+
+class DatabaseReport implements PortableJob
+{
+    use Portable;
+
+    public const CONNECTION = 'shared';
+
+    public function handle(): void {}
 }
 
 class NoTimeout implements PortableJob
