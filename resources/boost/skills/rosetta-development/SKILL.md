@@ -1,6 +1,6 @@
 ---
 name: rosetta-development
-description: Move Laravel PHP queue jobs to a Laravel Go or Laravel Rust app with Rosetta (kirschbaum-development/rosetta), on the queue the apps already share. Use when the user wants to set up Rosetta, run a PHP job in Go or Rust, make a job portable, port a job's logic, create a Go or Rust app to run jobs, or work with PortableJob, the Portable trait, rosetta:port, rosetta:generate or Rosetta contracts.
+description: Move Laravel PHP queue jobs to a Laravel Go or Laravel Rust app with Rosetta (kirschbaum-development/laravel-rosetta), on the queue the apps already share. Use when the user wants to set up Rosetta, run a PHP job in Go or Rust, make a job portable, port a job's logic, create a Go or Rust app to run jobs, or work with PortableJob, the Portable trait, rosetta:port, rosetta:generate or Rosetta contracts.
 ---
 
 # Rosetta
@@ -33,7 +33,7 @@ When the user asks to move a job, or to "set up Rosetta" for one, copy this chec
 ```
 - [ ] 1. Check that the job can move
 - [ ] 2. Record a baseline from the PHP job
-- [ ] 3. Install kirschbaum-development/rosetta in the PHP app
+- [ ] 3. Install kirschbaum-development/laravel-rosetta in the PHP app
 - [ ] 4. Find or create the Go or Rust app
 - [ ] 5. Connect the apps through Redis or a shared database queue
 - [ ] 6. Make the PHP job portable, and pin its payload
@@ -82,13 +82,13 @@ You'll compare the Go or Rust run against this baseline. The PHP `handle()` stay
 
 **Ask first** if running the job has side effects outside the development environment, such as sending emails or charging customers.
 
-### 3. Install kirschbaum-development/rosetta
+### 3. Install kirschbaum-development/laravel-rosetta
 
 If the package is already installed, use that version. Otherwise, install the development branch from GitHub in the PHP app:
 
 ```bash
 composer config repositories.rosetta vcs https://github.com/kirschbaum-development/laravel-rosetta
-composer require kirschbaum-development/rosetta:dev-main
+composer require kirschbaum-development/laravel-rosetta:dev-main
 ```
 
 If GitHub returns 403 or 404, check that Composer has read access to the repository. It can use different credentials from Git or the GitHub CLI. Ask the user to configure access if necessary.

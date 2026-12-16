@@ -10,7 +10,7 @@
     "license": "MIT",
     "require": {
         "php": "^8.3",
-        "kirschbaum-development/rosetta": "dev-main",
+        "kirschbaum-development/laravel-rosetta": "dev-main",
         "laravel/framework": "^13.17"
     },
     "require-dev": {
@@ -52,7 +52,7 @@
                 "symlink": true,
                 "reference": "none",
                 "versions": {
-                    "kirschbaum-development/rosetta": "dev-main"
+                    "kirschbaum-development/laravel-rosetta": "dev-main"
                 }
             }
         }

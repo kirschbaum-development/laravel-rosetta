@@ -4,7 +4,7 @@
         "Read more about it at https://getcomposer.org/doc/01-basic-usage.md#installing-dependencies",
         "This file is @generated automatically"
     ],
-    "content-hash": "4554fbb1ddfd24b41098951e1831794a",
+    "content-hash": "a908287d006a2e1c78b7c05ad01c0b27",
     "packages": [
         {
             "name": "brick/math",
@@ -1076,7 +1076,7 @@
             "published-time": "2026-08-24T17:13:22+00:00"
         },
         {
-            "name": "kirschbaum-development/rosetta",
+            "name": "kirschbaum-development/laravel-rosetta",
             "version": "dev-main",
             "dist": {
                 "type": "path",
@@ -8200,7 +8200,7 @@
     "aliases": [],
     "minimum-stability": "stable",
     "stability-flags": {
-        "kirschbaum-development/rosetta": 20
+        "kirschbaum-development/laravel-rosetta": 20
     },
     "prefer-stable": true,
     "prefer-lowest": false,

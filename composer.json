@@ -1,5 +1,5 @@
 {
-    "name": "kirschbaum-development/rosetta",
+    "name": "kirschbaum-development/laravel-rosetta",
     "description": "Portable, typed queue jobs shared between Laravel PHP, Laravel Go, and Laravel Rust.",
     "type": "library",
     "license": "MIT",
