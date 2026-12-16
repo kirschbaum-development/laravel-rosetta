@@ -23,7 +23,7 @@ Already using Laravel Boost? [Install the Rosetta skill](docs/migration.md#larav
 
 ## One job, three workers
 
-In the [contacts example](examples/contacts/README.md), a CRM checks 20,000 contacts for duplicates. It compares 17,312,117 pairs of names using Jaro–Winkler. Moving the matching step to Go or Rust cut it from **86 seconds to under 3 seconds**. All three workers wrote the same pairs and scores.
+In the [standalone Rosetta demo](https://github.com/kirschbaum-development/laravel-rosetta-demo), a CRM checks 20,000 contacts for duplicates. It compares 17,312,117 pairs of names using Jaro–Winkler. Moving the matching step to Go or Rust cut it from **86 seconds to under 3 seconds**. All three workers wrote the same pairs and scores.
 
 | Worker | Matching time | Duplicates found | Checksum |
 | --- | ---: | ---: | ---: |
@@ -31,7 +31,7 @@ In the [contacts example](examples/contacts/README.md), a CRM checks 20,000 cont
 | Rust | 2.92 s | 181,231 | 892659851 |
 | Go | 2.86 s | 181,231 | 892659851 |
 
-One run per worker on an Apple M2 Max (PHP 8.5.13, Rust 1.100.1 release build, Go 1.27.0). Timings exclude queue wait and database reads and writes. [Reproduce the benchmark](examples/contacts/README.md#benchmark) or [check parity](docs/testing.md#parity-tests) on your own data.
+One run per worker on an Apple M2 Max (PHP 8.5.13, Rust 1.100.1 release build, Go 1.27.0). Timings exclude queue wait and database reads and writes. [Reproduce the benchmark](https://github.com/kirschbaum-development/laravel-rosetta-demo#benchmark) or [check parity](docs/testing.md#parity-tests) on your own data.
 
 ## Move your first job
 

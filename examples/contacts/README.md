@@ -1,5 +1,7 @@
 # Find duplicate contacts in PHP, Go and Rust
 
+To try the published package, use the [standalone demo](https://github.com/kirschbaum-development/laravel-rosetta-demo). This copy tests the local Rosetta checkout in the [interoperability workflow](../../.github/workflows/interop.yml).
+
 Run one portable Laravel job on three workers. The [PHP dashboard](apps/php/app/Http/Controllers/DuplicatesController.php)
 creates a run in PostgreSQL and sends `find-duplicate-contacts` with `{"run_id":42}`
 to the selected Redis queue:

@@ -146,7 +146,7 @@ The assertions fail closed. Only a last attempt that succeeded, a clean exit and
 
 ## Parity tests
 
-A parity test runs the PHP implementation and the port on equivalent data and compares their effects. It can catch timestamp precision and floating-point differences that counts and checksums miss. See the [complete contacts test](../examples/contacts/apps/php/tests/Parity/FindDuplicateContactsParityTest.php). The following sketch uses application-specific helpers: `newRun()` inserts a run, `worker()` configures the worker above, and `runRow()`, `pairs()` and `pairIds()` read comparable, ordered results.
+A parity test runs the PHP implementation and the port on equivalent data and compares their effects. It can catch timestamp precision and floating-point differences that counts and checksums miss. See the [complete contacts test](https://github.com/kirschbaum-development/laravel-rosetta-demo/blob/main/apps/php/tests/Parity/FindDuplicateContactsParityTest.php). The following sketch uses application-specific helpers: `newRun()` inserts a run, `worker()` configures the worker above, and `runRow()`, `pairs()` and `pairIds()` read comparable, ordered results.
 
 ```php
 use App\Jobs\FindDuplicateContacts;

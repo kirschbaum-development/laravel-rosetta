@@ -1,6 +1,6 @@
 # Migrate an existing PHP job
 
-Pick a job where CPU time matters. Record its inputs, runtime, writes and failure behavior before changing it. If most time goes to the database or an HTTP request, changing languages may have little effect. See the [contacts example](../examples/contacts/README.md) for a worked migration.
+Pick a job where CPU time matters. Record its inputs, runtime, writes and failure behavior before changing it. If most time goes to the database or an HTTP request, changing languages may have little effect. See the [standalone contacts demo](https://github.com/kirschbaum-development/laravel-rosetta-demo#how-it-works) for a worked migration.
 
 ## Prepare the worker
 
