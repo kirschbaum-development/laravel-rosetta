@@ -4,7 +4,7 @@
         "Read more about it at https://getcomposer.org/doc/01-basic-usage.md#installing-dependencies",
         "This file is @generated automatically"
     ],
-    "content-hash": "1e69175703ddc1078107ef5a8db2e347",
+    "content-hash": "4554fbb1ddfd24b41098951e1831794a",
     "packages": [
         {
             "name": "brick/math",
@@ -1074,6 +1074,75 @@
             ],
             "time": "2026-08-24T17:13:02+00:00",
             "published-time": "2026-08-24T17:13:22+00:00"
+        },
+        {
+            "name": "kirschbaum-development/rosetta",
+            "version": "dev-main",
+            "dist": {
+                "type": "path",
+                "url": "../../../.."
+            },
+            "require": {
+                "ext-json": "*",
+                "illuminate/console": "^12.0|^13.0",
+                "illuminate/contracts": "^12.0|^13.0",
+                "illuminate/database": "^12.0|^13.0",
+                "illuminate/queue": "^12.0|^13.0",
+                "illuminate/redis": "^12.0|^13.0",
+                "illuminate/support": "^12.0|^13.0",
+                "laravel/agent-detector": "^2.0",
+                "nesbot/carbon": "^3.0",
+                "php": "^8.3"
+            },
+            "require-dev": {
+                "orchestra/testbench": "^10.0|^11.0",
+                "phpunit/phpunit": "^11.0|^12.0"
+            },
+            "bin": [
+                "bin/rosetta"
+            ],
+            "type": "library",
+            "extra": {
+                "laravel": {
+                    "providers": [
+                        "Rosetta\\RosettaServiceProvider"
+                    ],
+                    "aliases": {
+                        "Rosetta": "Rosetta\\Facades\\Rosetta"
+                    }
+                }
+            },
+            "autoload": {
+                "psr-4": {
+                    "Rosetta\\": "src/"
+                }
+            },
+            "autoload-dev": {
+                "psr-4": {
+                    "Rosetta\\Tests\\": "tests/"
+                }
+            },
+            "scripts": {
+                "test": [
+                    "phpunit"
+                ]
+            },
+            "license": [
+                "MIT"
+            ],
+            "description": "Portable, typed queue jobs shared between Laravel PHP, Laravel Go, and Laravel Rust.",
+            "keywords": [
+                "codegen",
+                "go",
+                "interop",
+                "laravel",
+                "queue",
+                "rust"
+            ],
+            "transport-options": {
+                "symlink": true,
+                "relative": true
+            }
         },
         {
             "name": "laravel/agent-detector",
@@ -3171,75 +3240,6 @@
             },
             "time": "2026-11-14T23:23:20+00:00",
             "published-time": "2026-11-14T23:35:39+00:00"
-        },
-        {
-            "name": "rosetta/laravel",
-            "version": "dev-main",
-            "dist": {
-                "type": "path",
-                "url": "../../../.."
-            },
-            "require": {
-                "ext-json": "*",
-                "illuminate/console": "^12.0|^13.0",
-                "illuminate/contracts": "^12.0|^13.0",
-                "illuminate/database": "^12.0|^13.0",
-                "illuminate/queue": "^12.0|^13.0",
-                "illuminate/redis": "^12.0|^13.0",
-                "illuminate/support": "^12.0|^13.0",
-                "laravel/agent-detector": "^2.0",
-                "nesbot/carbon": "^3.0",
-                "php": "^8.3"
-            },
-            "require-dev": {
-                "orchestra/testbench": "^10.0|^11.0",
-                "phpunit/phpunit": "^11.0|^12.0"
-            },
-            "bin": [
-                "bin/rosetta"
-            ],
-            "type": "library",
-            "extra": {
-                "laravel": {
-                    "providers": [
-                        "Rosetta\\RosettaServiceProvider"
-                    ],
-                    "aliases": {
-                        "Rosetta": "Rosetta\\Facades\\Rosetta"
-                    }
-                }
-            },
-            "autoload": {
-                "psr-4": {
-                    "Rosetta\\": "src/"
-                }
-            },
-            "autoload-dev": {
-                "psr-4": {
-                    "Rosetta\\Tests\\": "tests/"
-                }
-            },
-            "scripts": {
-                "test": [
-                    "phpunit"
-                ]
-            },
-            "license": [
-                "MIT"
-            ],
-            "description": "Portable, typed queue jobs shared between Laravel PHP, Laravel Go, and Laravel Rust.",
-            "keywords": [
-                "codegen",
-                "go",
-                "interop",
-                "laravel",
-                "queue",
-                "rust"
-            ],
-            "transport-options": {
-                "symlink": true,
-                "relative": true
-            }
         },
         {
             "name": "symfony/clock",
@@ -8200,7 +8200,7 @@
     "aliases": [],
     "minimum-stability": "stable",
     "stability-flags": {
-        "rosetta/laravel": 20
+        "kirschbaum-development/rosetta": 20
     },
     "prefer-stable": true,
     "prefer-lowest": false,
