@@ -37,11 +37,10 @@ One run per worker on an Apple M2 Max (PHP 8.5.13, Rust 1.100.1 release build, G
 
 You'll need PHP 8.3+, Laravel 12 or 13, Composer and a [Laravel Rust or Laravel Go app](docs/migration.md#prepare-the-worker). Choose **Redis with PhpRedis** or a **[shared database queue](docs/queues.md#database)** with a portable jobs table. This walkthrough uses Redis and sibling directories `apps/php` and `apps/go`.
 
-**1. Install in the PHP app.** To use the development branch from GitHub:
+**1. Install Rosetta with Composer.** From your Laravel PHP app, run:
 
 ```bash
-composer config repositories.rosetta vcs https://github.com/kirschbaum-development/laravel-rosetta
-composer require kirschbaum-development/laravel-rosetta:dev-main
+composer require kirschbaum-development/laravel-rosetta
 ```
 
 Point both apps at the same Redis server and `REDIS_DB`. Keep PHP's normal `QUEUE_CONNECTION` for PHP-only jobs. In the Go app set `QUEUE_CONNECTION=redis` and `REDIS_QUEUE=go`. Use a queue dedicated to this consumer: a worker can fail an unrecognized job rather than leave it for another worker.

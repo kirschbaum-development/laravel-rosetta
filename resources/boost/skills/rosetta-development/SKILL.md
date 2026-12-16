@@ -84,14 +84,11 @@ You'll compare the Go or Rust run against this baseline. The PHP `handle()` stay
 
 ### 3. Install kirschbaum-development/laravel-rosetta
 
-If the package is already installed, use that version. Otherwise, install the development branch from GitHub in the PHP app:
+If the package is already installed, use that version. Otherwise, run this in the Laravel PHP app:
 
 ```bash
-composer config repositories.rosetta vcs https://github.com/kirschbaum-development/laravel-rosetta
-composer require kirschbaum-development/laravel-rosetta:dev-main
+composer require kirschbaum-development/laravel-rosetta
 ```
-
-If GitHub returns 403 or 404, check that Composer has read access to the repository. It can use different credentials from Git or the GitHub CLI. Ask the user to configure access if necessary.
 
 Check the install with `php artisan list rosetta`: it should show the `rosetta:*` commands. Leave PHP's regular `QUEUE_CONNECTION` in place for PHP-only jobs.
 
