@@ -9,7 +9,7 @@ use laravel::queue::{self, Attempt, Queueable, job};
 use laravel::testing::MakesConsoleRequests;
 use laravel::time::ToSpan;
 
-const USAGE: &str = "usage: rosetta-interop <redis|database> <push|pop> <queue>";
+const USAGE: &str = "usage: rosetta-interop <redis|database|sqs> <push|pop> <queue>";
 static ACKED: AtomicBool = AtomicBool::new(false);
 
 #[derive(Queueable)]
@@ -39,6 +39,7 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
     let url_key = match driver.as_str() {
         "redis" => "REDIS_URL",
         "database" => "DATABASE_URL",
+        "sqs" => "AWS_ENDPOINT_URL_SQS",
         _ => return Err(USAGE.into()),
     };
     let url = env::var(url_key)
@@ -50,6 +51,10 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
         ("QUEUE_CONNECTION", driver.as_str()),
         ("REDIS_QUEUE", queue.as_str()),
         ("DB_QUEUE", queue.as_str()),
+        ("SQS_QUEUE", queue.as_str()),
+        ("AWS_DEFAULT_REGION", "us-east-1"),
+        ("AWS_ACCESS_KEY_ID", "test"),
+        ("AWS_SECRET_ACCESS_KEY", "test"),
     ]);
     let app = Application::configure()
         .replace_env(env)

@@ -21,13 +21,26 @@ class RosettaServiceProviderTest extends TestCase
     {
         $this->assertSame(90, config('queue.connections.rosetta.retry_after'));
         $this->assertSame(90, config('queue.connections.rosetta-database.retry_after'));
+        $this->assertSame(90, config('queue.connections.rosetta-sqs.retry_after'));
     }
 
     #[WithEnv('ROSETTA_RETRY_AFTER', '180')]
-    public function test_the_environment_configures_both_reservations_in_seconds(): void
+    public function test_the_environment_configures_reservations_in_seconds(): void
     {
         $this->assertSame(180, config('queue.connections.rosetta.retry_after'));
         $this->assertSame(180, config('queue.connections.rosetta-database.retry_after'));
+        $this->assertSame(180, config('queue.connections.rosetta-sqs.retry_after'));
+    }
+
+    #[WithEnv('ROSETTA_QUEUE', 'portable')]
+    #[WithConfig('queue.connections.sqs', ['driver' => 'sqs', 'region' => 'eu-west-1', 'queue' => 'serialized', 'suffix' => '-production'])]
+    public function test_sqs_inherits_the_client_configuration_but_not_the_serialized_queue(): void
+    {
+        $this->assertSame('rosetta-sqs', config('queue.connections.rosetta-sqs.driver'));
+        $this->assertSame('eu-west-1', config('queue.connections.rosetta-sqs.region'));
+        $this->assertSame('-production', config('queue.connections.rosetta-sqs.suffix'));
+        $this->assertSame('portable', config('queue.connections.rosetta-sqs.queue'));
+        $this->assertSame('serialized', config('queue.connections.sqs.queue'));
     }
 
     #[WithEnv('ROSETTA_RETRY_AFTER', '0')]

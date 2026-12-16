@@ -18,6 +18,8 @@
 
 **Shared database queue:** keep `QUEUE_CONNECTION=database`, set `DB_QUEUE=go` and configure the shared portable table as described in the package's `docs/queues.md#database`.
 
+**Amazon SQS:** set `QUEUE_CONNECTION=sqs` and `SQS_QUEUE=go`. Match the AWS region, queue prefix and suffix in `docs/queues.md#amazon-sqs`.
+
 **Redis queue:** use these `.env` settings instead:
 
 ```ini
@@ -72,7 +74,7 @@ func configure(cfg *config.Config, env *config.Env) {
 
 ## Run it
 
-For a shared database queue, replace `queue:work redis` with `queue:work database` below.
+Replace `queue:work redis` below with `queue:work database` for a shared database or `queue:work sqs` for Amazon SQS.
 
 | Where | Command |
 |---|---|

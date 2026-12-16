@@ -76,6 +76,49 @@ php artisan queue:work rosetta-database --queue=php
 
 Changing connections doesn't move pending jobs. Drain the old queue, refresh cached configuration and restart long-running workers when switching.
 
+## Amazon SQS
+
+Create a queue for each consumer in AWS first. For example, PHP can send to `go` and receive on `php`. Keep serialized PHP jobs on separate queues. Give producers `sqs:SendMessage` and workers `sqs:ReceiveMessage`, `sqs:ChangeMessageVisibility` and `sqs:DeleteMessage`. Workers forwarding long delays also need `sqs:SendMessage`.
+
+**PHP:** install the optional AWS SDK. Rosetta reuses the region, credentials, prefix and suffix from Laravel's `queue.connections.sqs` and defines `rosetta-sqs` unless you supply it yourself.
+
+```bash
+composer require aws/aws-sdk-php
+```
+
+```dotenv
+ROSETTA_CONNECTION=rosetta-sqs
+ROSETTA_QUEUE=php
+```
+
+Keep `QUEUE_CONNECTION` and `SQS_QUEUE` in PHP for ordinary Laravel jobs. For just one portable dispatch, use `FindDuplicateContacts::dispatch(42)->onConnection('rosetta-sqs')->onQueue('go')`.
+
+**Both apps:** use the same AWS region, account prefix and optional `SQS_SUFFIX`. Replace the example account ID. Configure credentials for each app using an IAM role or the usual AWS environment variables. An empty prefix requires `sqs:GetQueueUrl` to resolve queue names.
+
+```dotenv
+AWS_DEFAULT_REGION=us-east-1
+SQS_PREFIX=https://sqs.us-east-1.amazonaws.com/123456789012
+```
+
+**Go or Rust:** set the worker's connection and queue. For Rust, enable the `sqs` feature on `laravel-rust` in `Cargo.toml` and rebuild.
+
+```dotenv
+QUEUE_CONNECTION=sqs
+SQS_QUEUE=go
+```
+
+```bash
+# In the Go app (use --queue=rust and SQS_QUEUE=rust for Rust)
+laravel queue:work sqs --queue=go
+# In the PHP app, only if it consumes portable jobs
+php artisan queue:work rosetta-sqs --queue=php
+```
+
+- **Standard queues:** delays longer than 15 minutes use the Go/Rust `available_at` envelope. A worker forwards the message in hops of up to 15 minutes until it's due.
+- **FIFO:** include `.fifo` in the queue name. Each PHP dispatch defaults to the physical queue name as its message group and a fresh deduplication ID. FIFO doesn't support per-message dispatch delays.
+- **Retries:** PHP sets visibility to `ROSETTA_RETRY_AFTER` on receipt. Release and renewal change visibility in place. SQS limits visibility to 12 hours from receipt. Attempts use `ApproximateReceiveCount`. Queue counts are approximate and need `sqs:GetQueueAttributes`; clearing uses `sqs:PurgeQueue`.
+- **Payloads:** keep the encoded SQS message within 1 MiB. Rosetta doesn't share cache-backed overflow payloads. Leave overflow disabled on the workers and send IDs for large inputs.
+
 ## Routing and dispatch
 
 PHP resolves the connection and queue independently, in this order:
@@ -133,7 +176,7 @@ Retry policy belongs to the consumer. It isn't part of the JSON. PHP uses the jo
 
 PHP doesn't automatically renew a running reservation. Set `ROSETTA_RETRY_AFTER` (positive seconds, default `90`) **longer than the longest effective PHP job timeout** on the connection, with room for the worker to stop. For example, use `ROSETTA_RETRY_AFTER=180` with `php artisan queue:work rosetta --queue=php --timeout=150` and jobs whose timeouts don't exceed 150 seconds. Job-level timeouts can override the CLI. Set `retry_after` directly on custom connections. Make writes safe to repeat after a crash or expired reservation.
 
-`php artisan rosetta:list` warns when a registered PHP job disables its timeout or reaches the configured reservation. Check CLI defaults and queue overrides separately. For work processed in chunks, both drivers expose `$queueJob->renew()` on the injected `RosettaJob`. Renew before expiry and stop processing if it returns `false`: another worker may own the job. Renewal doesn't extend the worker timeout.
+`php artisan rosetta:list` warns when a registered PHP job disables its timeout or reaches the configured reservation. Check CLI defaults and queue overrides separately. For work processed in chunks, all three drivers expose `$queueJob->renew()` on the injected `RosettaJob`. Renew before expiry and stop processing if it returns `false`: another worker may own the job. Renewal doesn't extend the worker timeout.
 
 ## Portable format
 

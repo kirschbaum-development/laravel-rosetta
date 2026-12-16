@@ -11,6 +11,7 @@ use Rosetta\Console\PortCommand;
 use Rosetta\Console\TableCommand;
 use Rosetta\Queue\Connectors\DatabaseRosettaConnector;
 use Rosetta\Queue\Connectors\RedisRosettaConnector;
+use Rosetta\Queue\Connectors\SqsRosettaConnector;
 
 class RosettaServiceProvider extends ServiceProvider
 {
@@ -43,6 +44,7 @@ class RosettaServiceProvider extends ServiceProvider
         $this->callAfterResolving('queue', function (QueueManager $manager, Application $app) {
             $manager->addConnector('rosetta-redis', fn () => new RedisRosettaConnector($app['redis'], $app[Registry::class]));
             $manager->addConnector('rosetta-database', fn () => new DatabaseRosettaConnector($app['db'], $app[Registry::class]));
+            $manager->addConnector('rosetta-sqs', fn () => new SqsRosettaConnector($app[Registry::class]));
         });
     }
 
@@ -54,7 +56,9 @@ class RosettaServiceProvider extends ServiceProvider
      *    prefix, because Laravel Go and Laravel Rust never prefix queue keys;
      *  - queue.connections.rosetta: a portable queue on that Redis connection;
      *  - queue.connections.rosetta-database: a portable queue in a database
-     *    shared with the Go and Rust apps, when ROSETTA_DB_CONNECTION is set.
+     *    shared with the Go and Rust apps, when ROSETTA_DB_CONNECTION is set;
+     *  - queue.connections.rosetta-sqs: reuse Laravel's SQS client settings,
+     *    but route portable jobs separately from serialized Laravel jobs.
      */
     protected function registerDefaultConnections(): void
     {
@@ -76,6 +80,14 @@ class RosettaServiceProvider extends ServiceProvider
 
         if (! $config->has('queue.connections.rosetta')) {
             $config->set('queue.connections.rosetta', ['driver' => 'rosetta-redis', 'connection' => 'rosetta', 'block_for' => null] + $queue);
+        }
+
+        if (! $config->has('queue.connections.rosetta-sqs') && $config->get('queue.connections.sqs.driver') === 'sqs') {
+            $sqs = $config->get('queue.connections.sqs');
+            $config->set('queue.connections.rosetta-sqs', [
+                'driver' => 'rosetta-sqs',
+                'after_commit' => $sqs['after_commit'] ?? false,
+            ] + $queue + $sqs);
         }
 
         if (($database = $config->get('rosetta.database.connection')) && ! $config->has('queue.connections.rosetta-database')) {

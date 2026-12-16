@@ -4,7 +4,7 @@
 
 **Start with one CPU-heavy job.** If it spends most of its time comparing names, parsing data or doing calculations, try it in Laravel Rust or Laravel Go. Measure the gain on your own data. Jobs that mostly wait on an API or database query can stay in PHP.
 
-Keep dispatching from PHP. Rosetta sends JSON jobs through [Redis](docs/queues.md#redis) or a [shared database queue](docs/queues.md#database). The standard Laravel Rust and Laravel Go workers can run them, and PHP can consume jobs sent the other way. Install Rosetta only in PHP.
+Keep dispatching from PHP. Rosetta sends JSON jobs through [Redis](docs/queues.md#redis), a [shared database queue](docs/queues.md#database) or [Amazon SQS](docs/queues.md#amazon-sqs). The standard Laravel Rust and Laravel Go workers can run them, and PHP can consume jobs sent the other way. Install Rosetta only in PHP.
 
 ## Onboard your agent
 
@@ -35,7 +35,7 @@ One run per worker on an Apple M2 Max (PHP 8.5.13, Rust 1.100.1 release build, G
 
 ## Move your first job
 
-You'll need PHP 8.3+, Laravel 12 or 13, Composer and a [Laravel Rust or Laravel Go app](docs/migration.md#prepare-the-worker). Choose **Redis with PhpRedis** or a **[shared database queue](docs/queues.md#database)** with a portable jobs table. This walkthrough uses Redis and sibling directories `apps/php` and `apps/go`.
+You'll need PHP 8.3+, Laravel 12 or 13, Composer and a [Laravel Rust or Laravel Go app](docs/migration.md#prepare-the-worker). This walkthrough uses Redis with PhpRedis and sibling directories `apps/php` and `apps/go`. For a [shared database](docs/queues.md#database) or [Amazon SQS](docs/queues.md#amazon-sqs), use the linked connection settings and worker commands instead.
 
 **1. Install Rosetta with Composer.** From your Laravel PHP app, run:
 
@@ -72,7 +72,7 @@ Point both apps at the same Redis server and `REDIS_DB`. Keep PHP's normal `QUEU
 php artisan rosetta:port FindDuplicateContacts ../go --parity-test
 ```
 
-Check the registration result. The command writes a Go job with a **failing handler**, a parity test skeleton and a prompt with the PHP source and database schema. Implement the handler and complete the test yourself or [give the prompt to your coding agent](docs/migration.md#ai-agents). Configure test databases and a test Redis instance, then run `vendor/bin/phpunit -c phpunit.parity.xml`. The optional parity helper uses Redis even when production uses database queues.
+Check the registration result. The command writes a Go job with a **failing handler**, a parity test skeleton and a prompt with the PHP source and database schema. Implement the handler and complete the test yourself or [give the prompt to your coding agent](docs/migration.md#ai-agents). Configure test databases and a test Redis instance, then run `vendor/bin/phpunit -c phpunit.parity.xml`. The optional parity helper uses Redis even when production uses database queues or SQS.
 
 **4. Start the consumer**, from `apps/go`:
 
@@ -94,7 +94,7 @@ Run `php artisan rosetta:list` in PHP to check the queue, local handler and retr
 
 ## Guides
 
-- [Queues and workers](docs/queues.md) — Redis, database migrations, routing, dispatching, PHP handlers and retries.
+- [Queues and workers](docs/queues.md) — Redis, shared database tables, Amazon SQS, routing, PHP handlers and retries.
 - [Migrating an existing job](docs/migration.md) — worker setup, `rosetta:port`, Laravel Boost, AI-assisted porting and rollback.
 - [Contracts](docs/contracts.md) — generate PHP, Go, Rust and TypeScript types from JSON Schema and check them in CI.
 - [Testing](docs/testing.md) — fake dispatches, share payload fixtures and compare real workers.
@@ -102,7 +102,8 @@ Run `php artisan rosetta:list` in PHP to check the queue, local handler and retr
 ## Limitations
 
 - Single jobs only. Keep chains, batches, closures, mailables and serialized PHP objects on native queues. Pass IDs instead of models.
-- No payload encryption, Horizon support for portable queues, SQS or Laravel Cloud managed queue driver.
+- Rosetta needs a queue that separate apps can share. [Laravel Cloud managed queues](https://laravel.com/cloud/docs/queues) are provisioned per environment, so Rosetta doesn't support the `cloud` driver. On Laravel Cloud, use [workers](https://laravel.com/cloud/docs/workers) with shared Redis, a shared database or your own SQS queues.
+- No payload encryption or Horizon support for portable queues.
 - PHP workers don't renew reservations. [Set `ROSETTA_RETRY_AFTER` above the effective timeout](docs/queues.md#timeouts-and-retries) to avoid a second worker starting the same job.
 - The Go and Rust queue format is still evolving. [Check compatibility when upgrading](docs/queues.md#portable-format).
 
@@ -110,4 +111,4 @@ Run `php artisan rosetta:list` in PHP to check the queue, local handler and retr
 
 Run `composer install` and `composer test` with PDO SQLite. Redis tests are opt-in: install PhpRedis and run `ROSETTA_TEST_REDIS_PORT=6379 composer test` against an empty, disposable Redis instance. The host defaults to `127.0.0.1` and the database to `15`; override with `ROSETTA_TEST_REDIS_HOST` and `ROSETTA_TEST_REDIS_DB`.
 
-The default suite uses a stand-in worker. The [interoperability workflow](.github/workflows/interop.yml) checks [both directions](tests/Interop/README.md) on Redis 7 and PostgreSQL 17 with Laravel Go and Laravel Rust 0.2.0, then compares the contacts workers' results.
+The default suite uses a stand-in worker. The [interoperability workflow](.github/workflows/interop.yml) checks [both directions](tests/Interop/README.md) on Redis 7, PostgreSQL 17 and emulated SQS (standard and FIFO) with Laravel Go and Laravel Rust 0.2.0, then compares the contacts workers' results.

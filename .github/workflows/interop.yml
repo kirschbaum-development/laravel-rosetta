@@ -88,6 +88,9 @@ jobs:
       redis:
         image: redis:7
         ports: ['6379:6379']
+      sqs:
+        image: motoserver/moto:5.2.7
+        ports: ['5000:5000']
     env:
       ROSETTA_WORKER_GO: ${{ github.workspace }}/workers/worker-go
       ROSETTA_WORKER_RUST: ${{ github.workspace }}/workers/rust-app
@@ -105,15 +108,17 @@ jobs:
           extensions: redis, pdo_pgsql
           coverage: none
       - run: composer install --no-interaction --no-progress --prefer-dist
-      - name: Exchange jobs in both directions on Redis and PostgreSQL
+      - name: Exchange jobs in both directions on Redis, PostgreSQL and SQS
         env:
           REDIS_URL: redis://127.0.0.1:6379
+          AWS_ENDPOINT_URL_SQS: http://127.0.0.1:5000
         run: |
           for lang in go rust; do
             createdb -h 127.0.0.1 -U postgres "interop_${lang}_test"
             export DATABASE_URL="postgres://postgres@127.0.0.1/interop_${lang}_test"
             export ROSETTA_PROBE="$PWD/workers/probe-$lang"
             vendor/bin/phpunit tests/Interop/TransportTest.php --fail-on-empty-test-suite
+            vendor/bin/phpunit tests/Interop/SqsTransportTest.php --fail-on-empty-test-suite
           done
       - name: Prepare disposable worker databases
         working-directory: ${{ runner.temp }}

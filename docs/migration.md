@@ -74,7 +74,7 @@ It does three things:
 
 **`--parity-test`** creates `tests/Parity/{Job}ParityTest.php` and `phpunit.parity.xml` if missing. Complete the test data, database setup and comparisons. See [Parity tests](testing.md#parity-tests).
 
-`ForeignWorker` requires a test Redis instance even for apps using database queues. Check the generated `->connection('rosetta')` points at your test Redis or select a custom portable Redis connection. Keep the process timeout above the job timeout, e.g. `->timeout(180)` for a 150-second job.
+`ForeignWorker` requires a test Redis instance even for apps using database queues or SQS. Check the generated `->connection('rosetta')` points at your test Redis or select a custom portable Redis connection. Keep the process timeout above the job timeout, e.g. `->timeout(180)` for a 150-second job.
 
 ## Check registration
 
@@ -105,7 +105,7 @@ Rosetta ships a [Laravel Boost](https://laravel.com/docs/boost) skill, `rosetta-
 2. **Records a baseline** from the PHP job.
 3. **Installs Rosetta.**
 4. **Finds the Go or Rust app, or creates one** with `laravel new --go` or `--rust`. The skill has the Laravel CLI's requirements, and the steps to configure a new app.
-5. **Connects the apps:** a dedicated queue on Redis or a shared database, plus any business data the job uses.
+5. **Connects the apps:** a dedicated queue on Redis, a shared database or [Amazon SQS](queues.md#amazon-sqs), plus any business data the job uses.
 6. **Makes the PHP job portable.**
 7. **Runs `rosetta:port` and ports the logic,** keeping the PHP `handle()` as the reference. It uses `--parity-test` when the project can run parity tests.
 8. **Checks the port:** the port's own tests, a payload fixture, and a parity test or an end-to-end run compared with the baseline.
@@ -138,6 +138,8 @@ Tests show that a port is faithful on test data. For a job that matters, roll it
    php artisan queue:work rosetta --queue=php           # Redis
    # Or, for the shared database:
    php artisan queue:work rosetta-database --queue=php
+   # Or, for Amazon SQS:
+   php artisan queue:work rosetta-sqs --queue=php
    ```
 
 3. **Send a small share of new dispatches to the port,** and watch its failure rate, its queue's age, its duration, and the results.

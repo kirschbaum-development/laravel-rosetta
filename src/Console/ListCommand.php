@@ -57,7 +57,7 @@ class ListCommand extends Command
             $connection = $job->connection ?? config('rosetta.connection') ?? config('queue.default');
             $queue = config("queue.connections.{$connection}");
 
-            if (! in_array($queue['driver'] ?? null, ['rosetta-redis', 'rosetta-database'], true)) {
+            if (! in_array($queue['driver'] ?? null, ['rosetta-redis', 'rosetta-database', 'rosetta-sqs'], true)) {
                 continue;
             }
 

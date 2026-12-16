@@ -81,6 +81,7 @@ final class TargetApp
         return match ($job->queueDriver) {
             'rosetta-redis' => ['connection' => 'redis', 'key' => 'REDIS_QUEUE', 'queue' => $this->env('REDIS_QUEUE')],
             'rosetta-database' => ['connection' => 'database', 'key' => 'DB_QUEUE', 'queue' => $this->env('DB_QUEUE')],
+            'rosetta-sqs' => ['connection' => 'sqs', 'key' => 'SQS_QUEUE', 'queue' => $this->env('SQS_QUEUE')],
             default => null,
         };
     }

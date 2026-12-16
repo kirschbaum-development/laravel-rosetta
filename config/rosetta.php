@@ -11,7 +11,8 @@ return [
     | "rosetta" connection on your default Redis connection (without its key
     | prefix). For Redis, the producer and worker share a Redis server and
     | logical database. For a shared database queue, set ROSETTA_CONNECTION
-    | to "rosetta-database" and configure the database connection below.
+    | to "rosetta-database" and configure the database connection below. For
+    | Amazon SQS, choose "rosetta-sqs" and configure Laravel's sqs connection.
     |
     */
 
@@ -37,7 +38,7 @@ return [
     |
     | PHP workers do not renew reservations. Keep this several seconds above
     | the longest PHP job or worker timeout to avoid duplicate processing.
-    | This applies to both queue connections Rosetta defines for you.
+    | For SQS this is the visibility timeout, at most 43,200 seconds.
     |
     */
 

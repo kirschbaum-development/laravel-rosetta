@@ -6,7 +6,7 @@ rust-version = "1.99"
 publish = false
 
 [dependencies]
-laravel-rust = { version = "=0.2.0", default-features = false, features = ["database-postgres", "redis"] }
+laravel-rust = { version = "=0.2.0", default-features = false, features = ["database-postgres", "redis", "sqs"] }
 tokio = { version = "1", features = ["macros", "rt-multi-thread"] }
 
 [profile.dev]

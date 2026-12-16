@@ -8,10 +8,12 @@ import (
 	"time"
 
 	"github.com/redis/go-redis/v9"
+	"go.laravel.com/config"
 	"go.laravel.com/db"
 	"go.laravel.com/db/postgres"
 	"go.laravel.com/queue"
 	"go.laravel.com/queue/redisqueue"
+	"go.laravel.com/queue/sqsqueue"
 )
 
 type Ping struct {
@@ -35,9 +37,9 @@ func main() {
 }
 
 func run(args []string) error {
-	if len(args) != 3 || (args[0] != "redis" && args[0] != "database") ||
+	if len(args) != 3 || (args[0] != "redis" && args[0] != "database" && args[0] != "sqs") ||
 		(args[1] != "push" && args[1] != "pop") || args[2] == "" {
-		return errors.New("usage: interop <redis|database> <push|pop> <queue>")
+		return errors.New("usage: interop <redis|database|sqs> <push|pop> <queue>")
 	}
 	backend, action, name := args[0], args[1], args[2]
 	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
@@ -45,6 +47,16 @@ func run(args []string) error {
 
 	var driver queue.Driver
 	switch backend {
+	case "sqs":
+		endpoint := os.Getenv("AWS_ENDPOINT_URL_SQS")
+		if endpoint == "" {
+			return errors.New("AWS_ENDPOINT_URL_SQS is required")
+		}
+		driver = sqsqueue.New(config.SQS{
+			Endpoint:    endpoint,
+			Region:      "us-east-1",
+			Credentials: config.AWSCredentials{AccessKeyID: "test", SecretAccessKey: "test"},
+		}, sqsqueue.Options{})
 	case "redis":
 		url := os.Getenv("REDIS_URL")
 		if url == "" {

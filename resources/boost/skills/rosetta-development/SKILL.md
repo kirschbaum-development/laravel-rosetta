@@ -35,7 +35,7 @@ When the user asks to move a job, or to "set up Rosetta" for one, copy this chec
 - [ ] 2. Record a baseline from the PHP job
 - [ ] 3. Install kirschbaum-development/laravel-rosetta in the PHP app
 - [ ] 4. Find or create the Go or Rust app
-- [ ] 5. Connect the apps through Redis or a shared database queue
+- [ ] 5. Connect the apps through Redis, a shared database queue or Amazon SQS
 - [ ] 6. Make the PHP job portable, and pin its payload
 - [ ] 7. Run rosetta:port and port the logic
 - [ ] 8. Check the port: its tests, a parity test or an end-to-end run
@@ -106,8 +106,9 @@ Check the job's `CONNECTION` and PHP's `ROSETTA_CONNECTION`. Use the project's c
 
 - **Redis** (Rosetta's default): the `rosetta` queue connection reuses PHP's default Redis connection without its key prefix. Match the Redis server and `REDIS_DB` in both apps. In the worker set `QUEUE_CONNECTION=redis`, `REDIS_URL` and `REDIS_QUEUE=<queue>`.
 - **Shared database**: follow `docs/queues.md#database` in the package. In PHP set `ROSETTA_CONNECTION=rosetta-database`, `ROSETTA_DB_CONNECTION` and `ROSETTA_DB_TABLE`. Use a portable table, separate from Laravel PHP's native `jobs` table. In the worker set `QUEUE_CONNECTION=database`, `DB_QUEUE_CONNECTION`, `DB_QUEUE_TABLE` and `DB_QUEUE=<queue>`. Both apps must reach the same table.
+- **Amazon SQS**: follow `docs/queues.md#amazon-sqs`. Install `aws/aws-sdk-php` in PHP and use `ROSETTA_CONNECTION=rosetta-sqs`. Set `QUEUE_CONNECTION=sqs` and `SQS_QUEUE=<queue>` in the worker. Enable the Rust `sqs` feature. Confirm the region, account prefix, suffix and physical queue match. The Laravel Cloud managed `cloud` driver isn't supported.
 
-For either backend:
+For all backends:
 
 - **Only that queue:** one app per queue. Go and Rust fail jobs whose names they don't know, so never point their worker at a queue that PHP or another app also uses.
 - **The databases the job uses:** add a connection to the PHP app's database, with the same name as in PHP, such as `crm`. The snippets are in the reference for each language. The PHP app keeps owning those tables, so don't add migrations for them.
@@ -155,7 +156,7 @@ For either backend:
 php artisan rosetta:port FindDuplicateContacts ../go --parity-test
 ```
 
-Substitute the selected job and worker app path (`../rust` or `../go`, for example). The optional `--parity-test` helper uses disposable Redis even when production uses database queues. Use migrated test databases, including the worker's own database. Ask which test services to use if you can't tell. Without test Redis, omit the flag and compare the real worker against PHP on an isolated queue as described below.
+Substitute the selected job and worker app path (`../rust` or `../go`, for example). The optional `--parity-test` helper uses disposable Redis even when production uses database queues or SQS. Use migrated test databases, including the worker's own database. Ask which test services to use if you can't tell. Without test Redis, omit the flag and compare the real worker against PHP on an isolated queue as described below.
 
 The command writes the job's file in the target app and registers the job there (in `jobs.All` for Go, in `src/jobs/mod.rs` and `src/lib.rs` for Rust). That file holds:
 - the struct, with the name and JSON fields the PHP class uses
@@ -185,7 +186,7 @@ It also writes `storage/rosetta/port-{job}-{go|rust}.md` and ends with **"Next, 
 
     Fix differences in the Go or Rust code; never hide them by ignoring a column. Compare `Rosetta\Testing\PhpWorker::run($job)` with `Rosetta\Testing\ForeignWorker::rust($path)` or `::go($path)`. The real worker starts in an empty directory by default. Pass its test `DATABASE_URL` and any other database URLs through `->environment([...])`; it won't read the worker app's `.env`. See `docs/testing.md` in the Rosetta package.
 3. **Without a parity test, run it end to end by hand:**
-   1. Start the target's worker on the isolated test queue: `laravel queue:work redis` or `laravel queue:work database` in the app's directory.
+   1. Start the target's worker on the isolated test queue: `laravel queue:work redis`, `laravel queue:work database` or `laravel queue:work sqs` in the app's directory.
    2. Dispatch the job from PHP the usual way. The worker logs `find-duplicate-contacts  1.2s`.
    3. Compare the result with the baseline from step 2.
 4. **If the job fails,** run `laravel queue:failed` in the target app to see why.
@@ -200,14 +201,14 @@ It also writes `storage/rosetta/port-{job}-{go|rust}.md` and ends with **"Next, 
 
 ### 9. Tell the user what changes in production
 
-- **Run a new worker.** Use the worker binary with `queue:work redis` or `queue:work database` and supervise it like any queue worker.
+- **Run a new worker.** Use the worker binary with `queue:work redis`, `queue:work database` or `queue:work sqs` and supervise it like any queue worker.
 - **Deploy in order:** the Go or Rust worker first, then the PHP change. Drain existing serialized PHP jobs with a compatible PHP worker.
-- **Configure production:** confirm both apps use the same Redis server and `REDIS_DB` or the same portable database table.
+- **Configure production:** confirm both apps use the same Redis server and `REDIS_DB`, portable database table or SQS queue.
 - **Know where failures go:** retries and failed jobs now live in the Go or Rust app (`laravel queue:failed`, `queue:retry`), not in PHP or Horizon.
 - **Roll out gradually, for a job that matters:**
   1. Register `Rosetta::handleHere(FindDuplicateContacts::class)` in a service provider. Check the PHP retry policy with `php artisan rosetta:list`.
   2. Set `ROSETTA_RETRY_AFTER` several seconds above the longest PHP job or worker timeout (for a 600-second timeout, use 630). PHP doesn't automatically renew its reservation. For a custom connection, set its `retry_after` instead. Make repeated attempts safe.
-   3. Run `php artisan queue:work rosetta --queue=php` (use `rosetta-database` for a shared table). Route each dispatch with `->onQueue(...)`: the target worker's queue for a small share, by feature flag or percentage, and `'php'` for the rest.
+   3. Run `php artisan queue:work rosetta --queue=php` (use `rosetta-database` for a shared table or `rosetta-sqs` for SQS). Route each dispatch with `->onQueue(...)`: the target worker's queue for a small share, by feature flag or percentage, and `'php'` for the rest.
   4. Watch failures, queue age and results, then grow the share.
 
    To roll back, route new dispatches to `'php'`. Account for pending jobs and retries on the other queue separately. Never re-run a job in PHP automatically because the worker failed: it may have written part of its results.

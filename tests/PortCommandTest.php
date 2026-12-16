@@ -296,6 +296,21 @@ class PortCommandTest extends TestCase
         $this->assertStringNotContainsString('REDIS_QUEUE', $prompt);
     }
 
+    public function test_sqs_port_checks_the_sqs_queue_instead_of_redis(): void
+    {
+        config(['rosetta.connection' => 'rosetta-sqs']);
+        File::put("{$this->dir}/go/.env", "QUEUE_CONNECTION=redis\nSQS_QUEUE=other\nREDIS_QUEUE=go\n");
+
+        $this->artisan('rosetta:port', ['job' => ScoreContact::class, 'app' => "{$this->dir}/go"])
+            ->expectsOutputToContain('The Go worker reads the "other" queue (SQS_QUEUE), but the job goes to "go".')
+            ->expectsOutputToContain('set it to "sqs"')
+            ->doesntExpectOutputToContain('REDIS_DB')
+            ->assertSuccessful();
+
+        $prompt = File::get($this->app->storagePath('rosetta/port-score-contact-go.md'));
+        $this->assertStringContainsString('`QUEUE_CONNECTION=sqs` and `SQS_QUEUE=go`', $prompt);
+    }
+
     public function test_the_job_connection_overrides_rosetta_and_supplies_the_default_queue(): void
     {
         config(['queue.connections.shared' => ['driver' => 'rosetta-database', 'queue' => 'reports']]);

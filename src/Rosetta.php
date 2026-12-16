@@ -99,7 +99,7 @@ class Rosetta
 
         if (! $connection instanceof RosettaQueue) {
             throw new LogicException(sprintf(
-                'The queue connection "%s" doesn\'t use a portable driver (rosetta-redis or rosetta-database), so jobs on it can\'t be read by Laravel Go or Laravel Rust.',
+                'The queue connection "%s" doesn\'t use a portable driver (rosetta-redis, rosetta-database or rosetta-sqs), so jobs on it can\'t be read by Laravel Go or Laravel Rust.',
                 $name ?? 'default',
             ));
         }
