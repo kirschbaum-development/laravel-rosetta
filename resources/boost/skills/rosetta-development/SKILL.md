@@ -1,6 +1,6 @@
 ---
 name: rosetta-development
-description: Move Laravel PHP queue jobs to a Laravel Go or Laravel Rust app with Rosetta (kirschbaum-development/laravel-rosetta), on the queue the apps already share. Use when the user wants to set up Rosetta, run a PHP job in Go or Rust, make a job portable, port a job's logic, create a Go or Rust app to run jobs, or work with PortableJob, the Portable trait, rosetta:port, rosetta:generate or Rosetta contracts.
+description: Move Laravel PHP queue jobs to a Laravel Go or Laravel Rust app with Rosetta (kirschbaum-development/rosetta), on the queue the apps already share. Use when the user wants to set up Rosetta, run a PHP job in Go or Rust, make a job portable, port a job's logic, create a Go or Rust app to run jobs, or work with PortableJob, the Portable trait, rosetta:port, rosetta:generate or Rosetta contracts.
 ---
 
 # Rosetta
@@ -33,7 +33,7 @@ When the user asks to move a job, or to "set up Rosetta" for one, copy this chec
 ```
 - [ ] 1. Check that the job can move
 - [ ] 2. Record a baseline from the PHP job
-- [ ] 3. Install kirschbaum-development/laravel-rosetta in the PHP app
+- [ ] 3. Install kirschbaum-development/rosetta in the PHP app
 - [ ] 4. Find or create the Go or Rust app
 - [ ] 5. Connect the apps through Redis, a shared database queue or Amazon SQS
 - [ ] 6. Make the PHP job portable, and pin its payload
@@ -82,17 +82,17 @@ You'll compare the Go or Rust run against this baseline. The PHP `handle()` stay
 
 **Ask first** if running the job has side effects outside the development environment, such as sending emails or charging customers.
 
-### 3. Install kirschbaum-development/laravel-rosetta
+### 3. Install kirschbaum-development/rosetta
 
 If the package is already installed, use that version. Otherwise, run this in the Laravel PHP app:
 
 ```bash
-composer require kirschbaum-development/laravel-rosetta
+composer require kirschbaum-development/rosetta
 ```
 
 Check the install with `php artisan list rosetta`: it should show the `rosetta:*` commands. Leave PHP's regular `QUEUE_CONNECTION` in place for PHP-only jobs.
 
-Check `composer show kirschbaum-development/laravel-rosetta`. Native queue defaults and Amazon SQS require 0.2.0 or later. On 0.1.0, use `public const QUEUE = 'go';` in step 6 or `->onQueue('go')` at dispatch. Ask before upgrading an existing app.
+If the app still requires the package's former name, `kirschbaum-development/laravel-rosetta`, ask before replacing it with `kirschbaum-development/rosetta`.
 
 ### 4. Find or create the Go or Rust app
 

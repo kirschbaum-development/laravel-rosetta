@@ -14,7 +14,7 @@ Paste this into your coding agent from your Laravel PHP project. No edits needed
 Help me port an existing Laravel PHP queue job.
 Ask which job and whether to use Laravel Rust or Laravel Go.
 Follow the agent checklist linked in the README at
-https://github.com/kirschbaum-development/laravel-rosetta
+https://github.com/kirschbaum-development/rosetta
 Install Rosetta in PHP, port the handler and test it
 against the PHP version using isolated test data.
 ```
@@ -40,7 +40,7 @@ You'll need PHP 8.3+, Laravel 12 or 13, Composer and a [Laravel Rust or Laravel 
 **1. Install Rosetta with Composer.** From your Laravel PHP app, run:
 
 ```bash
-composer require kirschbaum-development/laravel-rosetta
+composer require kirschbaum-development/rosetta
 ```
 
 Point both apps at the same Redis server and `REDIS_DB`. Keep PHP's normal `QUEUE_CONNECTION` for PHP-only jobs. In the Go app set `QUEUE_CONNECTION=redis` and `REDIS_QUEUE=go`. Use a queue dedicated to this consumer: a worker can fail an unrecognized job rather than leave it for another worker.

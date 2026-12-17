@@ -113,11 +113,11 @@ Rosetta ships a [Laravel Boost](https://laravel.com/docs/boost) skill, `rosetta-
 8. **Checks the port:** the port's own tests, a payload fixture, and a parity test or an end-to-end run compared with the baseline.
 9. **Tells you what changes in production,** and how to roll the job out gradually.
 
-To install them, run `php artisan boost:install` (or `boost:update`) and select `kirschbaum-development/laravel-rosetta` in the list of third-party packages. Without prompts, add the package to `boost.json` first:
+To install them, run `php artisan boost:install` (or `boost:update`) and select `kirschbaum-development/rosetta` in the list of third-party packages. Without prompts, add the package to `boost.json` first:
 
 ```json
 {
-    "packages": ["kirschbaum-development/laravel-rosetta"]
+    "packages": ["kirschbaum-development/rosetta"]
 }
 ```
 

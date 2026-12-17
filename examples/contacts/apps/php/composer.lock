@@ -4,7 +4,7 @@
         "Read more about it at https://getcomposer.org/doc/01-basic-usage.md#installing-dependencies",
         "This file is @generated automatically"
     ],
-    "content-hash": "a908287d006a2e1c78b7c05ad01c0b27",
+    "content-hash": "4554fbb1ddfd24b41098951e1831794a",
     "packages": [
         {
             "name": "brick/math",
@@ -1076,7 +1076,7 @@
             "published-time": "2026-08-24T17:13:22+00:00"
         },
         {
-            "name": "kirschbaum-development/laravel-rosetta",
+            "name": "kirschbaum-development/rosetta",
             "version": "dev-main",
             "dist": {
                 "type": "path",
@@ -1095,8 +1095,12 @@
                 "php": "^8.3"
             },
             "require-dev": {
+                "aws/aws-sdk-php": "^3.0",
                 "orchestra/testbench": "^10.0|^11.0",
                 "phpunit/phpunit": "^11.0|^12.0"
+            },
+            "suggest": {
+                "aws/aws-sdk-php": "Required for the rosetta-sqs queue driver (^3.0)."
             },
             "bin": [
                 "bin/rosetta"
@@ -8200,7 +8204,7 @@
     "aliases": [],
     "minimum-stability": "stable",
     "stability-flags": {
-        "kirschbaum-development/laravel-rosetta": 20
+        "kirschbaum-development/rosetta": 20
     },
     "prefer-stable": true,
     "prefer-lowest": false,

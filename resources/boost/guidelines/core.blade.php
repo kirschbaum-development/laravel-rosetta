@@ -1,6 +1,6 @@
 ## Rosetta
 
-Rosetta (`kirschbaum-development/laravel-rosetta`) lets this Laravel PHP app dispatch jobs to Laravel Rust or Laravel Go workers through Redis, a shared database queue or Amazon SQS. A job class that `implements PortableJob` and uses the `Portable` trait is dispatched as usual. For hand-written jobs, set `public string $queue = 'go';` and use `->onQueue('rust')` to override it for one dispatch.
+Rosetta (`kirschbaum-development/rosetta`) lets this Laravel PHP app dispatch jobs to Laravel Rust or Laravel Go workers through Redis, a shared database queue or Amazon SQS. A job class that `implements PortableJob` and uses the `Portable` trait is dispatched as usual. For hand-written jobs, set `public string $queue = 'go';` and use `->onQueue('rust')` to override it for one dispatch.
 
 - **Moving or setting up a job:** for moving a job to Go or Rust, setting Rosetta up, or creating a Go or Rust app to run jobs, use the `rosetta-development` skill. Its steps include `php artisan rosetta:port`.
 - **Testing dispatches:** use `Rosetta::fake()`, then `Rosetta::assertDispatched()`, `assertDispatchedOn('go', Job::class)` or `assertDispatchedWithPayload(Job::class, [...])`. `Queue::fake()` doesn't see portable jobs.
