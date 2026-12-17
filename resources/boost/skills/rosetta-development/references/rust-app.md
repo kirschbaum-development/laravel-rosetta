@@ -26,7 +26,7 @@
 QUEUE_CONNECTION=redis
 REDIS_URL=redis://127.0.0.1:6379     # the PHP app's Redis server
 REDIS_DB=0                           # the PHP app's REDIS_DB
-REDIS_QUEUE=rust                     # the PHP job's QUEUE constant
+REDIS_QUEUE=rust                     # match the PHP job's destination queue
 ```
 
 **The app's own database:** `DATABASE_URL` defaults to `postgres://postgres@127.0.0.1/laravel`, a database that may already belong to another project. Before running `migrate` or the app's tests, point it at a database of the app's own; ask the user which one. For example:

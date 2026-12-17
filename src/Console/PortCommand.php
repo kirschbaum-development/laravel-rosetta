@@ -47,7 +47,7 @@ class PortCommand extends Command
                   {
                       use Portable;
 
-                      public const QUEUE = 'go';   // optional: the queue the Go or Rust worker reads
+                      public string $queue = 'go';   // optional: the queue the worker reads
                 PHP);
 
             return self::FAILURE;

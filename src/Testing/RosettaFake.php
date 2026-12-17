@@ -47,8 +47,7 @@ class RosettaFake extends Rosetta
         $this->dispatched[] = [
             'outgoing' => $outgoing,
             'connection' => $connection,
-            // The queue the job would land on: the dispatch's, the job's
-            // (its QUEUE constant), or the connection's default.
+            // Match the dispatch override, job default and connection fallback.
             'queue' => $queue ?? $outgoing->definition->queue ?? (string) config("queue.connections.{$connection}.queue", 'default'),
             'delay' => $delay,
             // Encoded now, as push() would: the job object could change later.
@@ -77,7 +76,7 @@ class RosettaFake extends Rosetta
 
     /**
      * Assert the job was dispatched to the given queue: the queue it would
-     * land on, after the dispatch's onQueue(), the job's QUEUE constant, and
+     * land on, after the dispatch's onQueue(), the job's default, and
      * the connection's default queue.
      *
      * @param  class-string<PortableJob>|string  $job

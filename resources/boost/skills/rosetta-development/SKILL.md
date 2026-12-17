@@ -92,6 +92,8 @@ composer require kirschbaum-development/laravel-rosetta
 
 Check the install with `php artisan list rosetta`: it should show the `rosetta:*` commands. Leave PHP's regular `QUEUE_CONNECTION` in place for PHP-only jobs.
 
+Check `composer show kirschbaum-development/laravel-rosetta`. On `v0.1.0`, use `public const QUEUE = 'go';` in step 6 or `->onQueue('go')` at dispatch. That release ignores `$queue` and `#[Queue]` and lacks SQS support. Ask before switching an app to `dev-main`.
+
 ### 4. Find or create the Go or Rust app
 
 **Find:** look in the repository and its sibling directories for:
@@ -130,7 +132,7 @@ For all backends:
 -    use Queueable;
 +    use Portable;
 +
-+    public const QUEUE = 'go';    // the worker's REDIS_QUEUE or DB_QUEUE
++    public string $queue = 'go';
 
      public $tries = 1;            // keep: rosetta:port copies the retry policy
      public $timeout = 600;
@@ -145,6 +147,8 @@ For all backends:
 
 **Rules:**
 - **Remove Laravel's queue traits.** Remove `Queueable` (or `Dispatchable`, `InteractsWithQueue` and `SerializesModels`). `Queueable` and `Portable` both define `dispatch()`, so keeping it is a fatal error.
+- **Match the worker's queue.** Use `$queue` on Laravel 12 or 13. Laravel 13 also supports `#[Queue('go')]` on the class with `use Illuminate\Queue\Attributes\Queue;`. An existing `QUEUE` constant wins over both for backward compatibility. Keep generated contracts unchanged. Without a job default or dispatch override, the selected connection supplies the queue.
+- **Check runtime routing.** Rosetta reads class defaults. Move constructor-based routing to `->onQueue($destination)` at dispatch time. A constructor parameter named `$queue` is payload data.
 - **Leave the dispatch calls unchanged.** `->onQueue()`, `->delay()`, `->afterCommit()` and `->onConnection()` still work.
 - **Keep `handle()` and `failed()`.** They're the reference the port is compared with, and a fallback during the rollout (step 9). The worker never runs them in PHP unless the app opts in with `Rosetta::handleHere()`.
 - **Update tests that fake the queue.** `Queue::fake()` doesn't see portable jobs, so tests that assert the job was dispatched need `Rosetta::fake()`, then `Rosetta::assertDispatchedOn('go', FindDuplicateContacts::class)` and `Rosetta::assertDispatchedWithPayload(FindDuplicateContacts::class, ['run_id' => 42])`.

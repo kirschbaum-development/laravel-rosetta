@@ -13,7 +13,7 @@ use Rosetta\Support\PayloadMapper;
  *   {
  *       use Portable;
  *
- *       public const QUEUE = 'go';
+ *       public string $queue = 'go';
  *
  *       public function __construct(public int $runId, public float $threshold = 0.93) {}
  *   }

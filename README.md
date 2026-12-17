@@ -43,6 +43,8 @@ You'll need PHP 8.3+, Laravel 12 or 13, Composer and a [Laravel Rust or Laravel 
 composer require kirschbaum-development/laravel-rosetta
 ```
 
+**Version note:** On `v0.1.0`, use `public const QUEUE = 'go';` in step 2 or call `->onQueue('go')` when dispatching. Native queue defaults and Amazon SQS are available on `dev-main` (`composer require kirschbaum-development/laravel-rosetta:dev-main`).
+
 Point both apps at the same Redis server and `REDIS_DB`. Keep PHP's normal `QUEUE_CONNECTION` for PHP-only jobs. In the Go app set `QUEUE_CONNECTION=redis` and `REDIS_QUEUE=go`. Use a queue dedicated to this consumer: a worker can fail an unrecognized job rather than leave it for another worker.
 
 **2. Make the existing PHP job portable.** In `app/Jobs/FindDuplicateContacts.php`, keep the constructor, `handle()` and `failed()`:
@@ -59,10 +61,12 @@ Point both apps at the same Redis server and `REDIS_DB`. Keep PHP's normal `QUEU
 -    use Queueable;
 +    use Portable;
 +
-+    public const QUEUE = 'go';
++    public string $queue = 'go';
 
      public function __construct(public int $runId) {}
 ```
+
+`$queue` sets the default queue on Laravel 12 and 13. On Laravel 13 you can also import `Illuminate\Queue\Attributes\Queue` and put `#[Queue('go')]` above the class. `->onQueue('rust')` [overrides the default](docs/queues.md#routing-and-dispatch) for one dispatch.
 
 `Portable` supplies `dispatch()`, derives the name `find-duplicate-contacts` and turns `$runId` into `run_id`. [Check constructor types and retry settings](docs/migration.md#adapt-the-php-job) before switching traffic.
 
@@ -88,7 +92,7 @@ use App\Jobs\FindDuplicateContacts;
 FindDuplicateContacts::dispatch(runId: $run->id);
 ```
 
-Check the worker output and the resulting rows. For Rust, substitute `../rust`, `QUEUE = 'rust'`, `REDIS_QUEUE=rust` and `--queue=rust`. For a gradual rollout, [keep a PHP fallback on a separate queue](docs/migration.md#rolling-out).
+Check the worker output and the resulting rows. For Rust, substitute `../rust`, `$queue = 'rust'`, `REDIS_QUEUE=rust` and `--queue=rust`. For a gradual rollout, [keep a PHP fallback on a separate queue](docs/migration.md#rolling-out).
 
 Run `php artisan rosetta:list` in PHP to check the queue, local handler and retry settings. It also flags PHP jobs whose configured timeouts can outlast their reservations.
 

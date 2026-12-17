@@ -17,7 +17,7 @@ final class ScoreContact implements PortableJob
 {
     use Portable;
 
-    public const QUEUE = 'go';
+    public string $queue = 'go';
 
     public int $tries = 3;
 

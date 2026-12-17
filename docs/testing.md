@@ -1,6 +1,6 @@
 # Testing
 
-These examples use a Laravel `Tests\TestCase` and the [hand-written job](migration.md#adapt-the-php-job) with `QUEUE = 'go'` and a single constructor argument, `runId`. Put imports above your test class and assertions inside test methods.
+These examples use a Laravel `Tests\TestCase` and the [hand-written job](migration.md#adapt-the-php-job) with `$queue = 'go'` and a single constructor argument, `runId`. Put imports above your test class and assertions inside test methods.
 
 | What you check | Helper | Needs |
 |---|---|---|
@@ -27,7 +27,7 @@ public function test_it_sends_a_run_to_go(): void
 }
 ```
 
-- **`assertDispatchedOn()`** checks the queue the job would land on: the dispatch's `onQueue()`, then the job's `QUEUE`, then the connection's default queue.
+- **`assertDispatchedOn()`** checks the queue the job would land on: the dispatch's `onQueue()`, then the [job's queue default](queues.md#routing-and-dispatch), then the connection's default queue.
 - **`assertDispatchedWithPayload()`** checks the JSON data exactly as it goes over the wire, encoded when the job was dispatched: snake_case keys in any order, lists in order, and exact JSON types (`0.5` isn't `"0.5"`).
 - Use **`Rosetta::fake()`** for the portable job's static `dispatch()` and Rosetta facade calls. `Queue::fake()` isn't a substitute. Direct `Queue::connection()->push()` calls bypass the Rosetta fake.
 

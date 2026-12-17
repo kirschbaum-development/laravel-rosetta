@@ -126,9 +126,13 @@ PHP resolves the connection and queue independently, in this order:
 | | Per dispatch | Job definition | Fallback |
 | --- | --- | --- | --- |
 | Connection | `onConnection()` | `CONNECTION` | `ROSETTA_CONNECTION`, normally `rosetta` |
-| Queue | `onQueue()` | `QUEUE` | Selected connection's default queue |
+| Queue | `onQueue()` | `QUEUE`, then `#[Queue]` (Laravel 13), then `$queue` | Selected connection's default queue |
 
-Rosetta's auto-configured connections default to `ROSETTA_QUEUE`, then the **local** generated manifest's app name, then `default`. That default affects both unqualified dispatches and PHP workers. It doesn't discover the remote app. Set `QUEUE` on hand-written jobs. [Contracts](contracts.md) generate it from `queue` or the consumer's app name.
+For hand-written jobs, use `public string $queue = 'go';` on Laravel 12 or 13. On Laravel 13 you can also import `Illuminate\Queue\Attributes\Queue` and put `#[Queue('go')]` above the class. For backward compatibility, an existing `QUEUE` constant wins over either default. [Contracts](contracts.md) still generate `QUEUE` from `queue` or the consumer's app name. `FindDuplicateContacts::dispatch(42)->onQueue('rust')` overrides all job defaults for that dispatch.
+
+Dispatch, `rosetta:list` and `rosetta:port` read defaults from the class. A constructor parameter named `$queue` is payload data. For a destination chosen at runtime, use `->onQueue($destination)` at dispatch time. Assigning `$this->queue` in the constructor won't change routing.
+
+Rosetta's auto-configured connections default to `ROSETTA_QUEUE`, then the **local** generated manifest's app name, then `default`. That default affects both unqualified dispatches and PHP workers. It doesn't discover the remote app.
 
 These are alternative ways to send the [example job](migration.md#adapt-the-php-job):
 

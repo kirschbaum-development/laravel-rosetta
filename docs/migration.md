@@ -29,8 +29,9 @@ final class FindDuplicateContacts implements PortableJob
 {
     use Portable;
 
-    public const QUEUE = 'go';
     public const TIMEOUT = 150;
+
+    public string $queue = 'go';
 
     public function __construct(public int $runId) {}
 
@@ -41,7 +42,8 @@ final class FindDuplicateContacts implements PortableJob
 - `jobName()` uses `NAME` if set, otherwise the kebab-case class name. Pin `public const NAME = 'find-duplicate-contacts';` before a class rename.
 - `toPayload()` reads a property for each constructor parameter. Promoted properties work directly. `new FindDuplicateContacts(42)` sends `{"run_id":42}` as its data. Additional parameters with defaults are **also sent**, even if the caller omitted them.
 - `fromPayload()` checks snake_case fields and fills omitted optional arguments from their defaults. Use `int`, `float`, `string`, `bool`, JSON-compatible `mixed` or `array`, backed enums, `DateTimeInterface` dates (UTC RFC 3339), nested `Rosetta\Contracts\PortableData` classes using `Portable`, or their nullable forms. Pass model IDs and resolve dependencies inside the handler. Replace unsupported types, variadics and unions before porting.
-- Set `QUEUE` to the destination (`rust` for a Rust worker). Check [routing and reservations](queues.md#timeouts-and-retries), especially if PHP will run a fallback. For the 150-second timeout above use, for example, `ROSETTA_RETRY_AFTER=180`.
+- Set `$queue` to the worker's queue on Laravel 12 or 13. On Laravel 13 you can also use `#[Queue('go')]` on the class with `use Illuminate\Queue\Attributes\Queue;`. An existing `QUEUE` constant [takes precedence](queues.md#routing-and-dispatch) over both.
+- Check [reservations](queues.md#timeouts-and-retries), especially if PHP will run a fallback. For the 150-second timeout above use, for example, `ROSETTA_RETRY_AFTER=180`.
 - Review PHP-only features such as job middleware, unique locks and chains. The portable worker calls a handler through the container; it doesn't run the serialized PHP job pipeline.
 - Use positive retry limits and timeouts. `rosetta:port` stops before writing if zero tries, timeout or exception limits would change meaning on the target, or if a Rust port would get a zero retry window. A zero backoff is fine: it means retry immediately.
 

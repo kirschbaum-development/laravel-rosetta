@@ -2,13 +2,52 @@
 
 namespace Rosetta\Tests;
 
+use Illuminate\Queue\Attributes\Queue;
 use Rosetta\Concerns\Portable;
 use Rosetta\Contracts\PortableJob;
+use Rosetta\Facades\Rosetta;
 use Rosetta\JobDefinition;
 use Rosetta\Porting\JobSource;
+use Rosetta\Tests\Fixtures\Data\Channel;
 
 class JobDefinitionTest extends TestCase
 {
+    public function test_native_queue_defaults_are_shared_by_dispatch_registration_and_porting(): void
+    {
+        $expected = class_exists(Queue::class) ? 'rust' : 'go';
+        $this->assertSame($expected, JobSource::read(AttributedJob::class, __DIR__)->queue);
+        $this->registry()->handleHere(AttributedJob::class);
+        $this->assertSame($expected, $this->registry()->get(AttributedJob::jobName())->queue);
+
+        Rosetta::fake();
+        AttributedJob::dispatch(42);
+        AttributedJob::dispatch(43)->onQueue('php');
+        Rosetta::assertDispatchedOn($expected, AttributedJob::class, fn ($job) => $job->id === 42);
+        Rosetta::assertDispatchedOn('php', AttributedJob::class, fn ($job) => $job->id === 43);
+        Rosetta::assertDispatchedWithPayload(AttributedJob::class, ['id' => 42]);
+    }
+
+    public function test_legacy_queue_wins_and_a_child_can_override_inherited_defaults(): void
+    {
+        $this->assertSame('legacy', JobDefinition::fromClass(QueueConstantJob::class)->queue);
+        $this->assertSame('media', JobDefinition::fromClass(ChildQueueJob::class)->queue);
+        $this->assertNull(JobDefinition::fromClass(EmptyQueueJob::class)->queue);
+    }
+
+    public function test_enum_queue_defaults_resolve_to_strings(): void
+    {
+        $this->assertSame('7', JobDefinition::fromClass(NumberedQueueJob::class)->queue);
+        $this->assertSame(class_exists(Queue::class) ? 'email' : null, JobDefinition::fromClass(EmailJob::class)->queue);
+    }
+
+    public function test_a_constructor_field_named_queue_is_payload_data(): void
+    {
+        Rosetta::fake();
+        QueueDataJob::dispatch('inbox');
+        Rosetta::assertDispatchedOn('php', QueueDataJob::class);
+        Rosetta::assertDispatchedWithPayload(QueueDataJob::class, ['queue' => 'inbox']);
+    }
+
     public function test_scalar_backoff_and_exception_limit_are_shared_with_porting(): void
     {
         $definition = JobDefinition::fromClass(RetryDefaults::class);
@@ -38,6 +77,7 @@ class JobDefinitionTest extends TestCase
     {
         $definition = JobDefinition::fromClass(HiddenDefaults::class);
 
+        $this->assertNull($definition->queue);
         $this->assertNull($definition->tries);
         $this->assertNull($definition->timeout);
         $this->assertNull($definition->maxErrors);
@@ -49,9 +89,67 @@ class JobDefinitionTest extends TestCase
     {
         $definition = JobDefinition::fromClass(UnsupportedDefaults::class);
 
+        $this->assertNull($definition->queue);
         $this->assertNull($definition->tries);
         $this->assertSame([], $definition->backoff);
         $this->assertSame([], JobSource::read(UnsupportedDefaults::class, __DIR__)->policy);
+    }
+}
+
+#[Queue('rust')]
+class AttributedJob implements PortableJob
+{
+    use Portable;
+
+    public string $queue = 'go';
+
+    public function __construct(public int $id) {}
+}
+
+class QueueConstantJob extends AttributedJob
+{
+    public const QUEUE = 'legacy';
+}
+
+class ChildQueueJob extends AttributedJob
+{
+    public string $queue = 'media';
+}
+
+class EmptyQueueJob extends AttributedJob
+{
+    public string $queue = '';
+}
+
+enum NumberedQueue: int
+{
+    case Imports = 7;
+}
+
+class NumberedQueueJob implements PortableJob
+{
+    use Portable;
+
+    public NumberedQueue $queue = NumberedQueue::Imports;
+}
+
+#[Queue(Channel::Email)]
+trait EmailQueue {}
+
+class EmailJob implements PortableJob
+{
+    use EmailQueue, Portable;
+}
+
+class QueueDataJob implements PortableJob
+{
+    use Portable;
+
+    public string $queue = 'outbox';
+
+    public function __construct(string $queue)
+    {
+        $this->queue = $queue;
     }
 }
 
@@ -85,6 +183,8 @@ class HiddenDefaults implements PortableJob
 {
     use Portable;
 
+    protected string $queue = 'hidden';
+
     public static int $tries = 9;
 
     protected int $timeout = 90;
@@ -97,6 +197,8 @@ class HiddenDefaults implements PortableJob
 class UnsupportedDefaults implements PortableJob
 {
     use Portable;
+
+    public static string $queue = 'static';
 
     public string $tries = '3';
 

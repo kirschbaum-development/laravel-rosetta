@@ -19,7 +19,7 @@ class ListCommandTest extends TestCase
 
         $this->assertStringContainsString('sync-contact', $output);
         $this->assertStringContainsString('Rosetta\Tests\Fixtures\Jobs\SyncContact', $output);
-        $this->assertStringContainsString('score-contact', $output);
+        $this->assertMatchesRegularExpression('/score-contact[^\n]*\|\s+go\s+\|/', $output);
         $this->assertStringContainsString('workers.ping', $output);
     }
 

@@ -2,8 +2,12 @@
 
 namespace Rosetta;
 
+use Illuminate\Queue\Attributes\Queue;
 use ReflectionClass;
 use Rosetta\Contracts\PortableJob;
+use UnitEnum;
+
+use function Illuminate\Support\enum_value;
 
 /**
  * Everything this application knows about one portable job: its typed class,
@@ -54,7 +58,7 @@ final class JobDefinition
     }
 
     /**
-     * Generated constants take precedence over Laravel property defaults.
+     * Generated constants take precedence over Laravel defaults.
      * Resolve only class metadata: neither registration nor porting has a job instance.
      *
      * @param  class-string<PortableJob>  $class
@@ -90,7 +94,7 @@ final class JobDefinition
             name: $class::jobName(),
             class: $class,
             consumer: $constant('CONSUMER'),
-            queue: $constant('QUEUE'),
+            queue: self::defaultQueue($reflection),
             connection: $constant('CONNECTION'),
             handledHere: $handler !== null,
             handler: $handler,
@@ -100,6 +104,44 @@ final class JobDefinition
             retryFor: $constant('RETRY_FOR'),
             maxErrors: $constant('MAX_ERRORS', $integer('maxExceptions')),
         );
+    }
+
+    private static function defaultQueue(ReflectionClass $class): ?string
+    {
+        if (defined("{$class->name}::QUEUE")) {
+            return constant("{$class->name}::QUEUE");
+        }
+
+        $property = $class->hasProperty('queue') ? $class->getProperty('queue') : null;
+
+        // Constructor parameters are payload fields, even when named "queue".
+        if ($property && in_array('queue', array_column($class->getConstructor()?->getParameters() ?? [], 'name'), true)) {
+            $property = null;
+        }
+
+        // Like Laravel, check the class and its traits before its property,
+        // then repeat for parents. No job instance is needed for CLI discovery.
+        $supportsAttributes = class_exists(Queue::class);
+
+        do {
+            if ($supportsAttributes) {
+                foreach ([$class, ...$class->getTraits()] as $source) {
+                    $attribute = $source->getAttributes(Queue::class)[0] ?? null;
+                    if ($attribute !== null) {
+                        return $attribute->newInstance()->queue ?: null;
+                    }
+                }
+            }
+
+            if ($property?->isPublic() && ! $property->isStatic() && $property->getDeclaringClass()->name === $class->name) {
+                $value = $property->getDefaultValue();
+                if (is_string($value) || $value instanceof UnitEnum) {
+                    return (string) enum_value($value) ?: null;
+                }
+            }
+        } while ($class = $class->getParentClass());
+
+        return null;
     }
 
     public function withHandler(string $handler): self
