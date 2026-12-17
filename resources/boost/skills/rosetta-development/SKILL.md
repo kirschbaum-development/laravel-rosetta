@@ -92,7 +92,7 @@ composer require kirschbaum-development/laravel-rosetta
 
 Check the install with `php artisan list rosetta`: it should show the `rosetta:*` commands. Leave PHP's regular `QUEUE_CONNECTION` in place for PHP-only jobs.
 
-Check `composer show kirschbaum-development/laravel-rosetta`. On `v0.1.0`, use `public const QUEUE = 'go';` in step 6 or `->onQueue('go')` at dispatch. That release ignores `$queue` and `#[Queue]` and lacks SQS support. Ask before switching an app to `dev-main`.
+Check `composer show kirschbaum-development/laravel-rosetta`. Native queue defaults and Amazon SQS require 0.2.0 or later. On 0.1.0, use `public const QUEUE = 'go';` in step 6 or `->onQueue('go')` at dispatch. Ask before upgrading an existing app.
 
 ### 4. Find or create the Go or Rust app
 
