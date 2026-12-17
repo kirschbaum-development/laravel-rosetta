@@ -14,7 +14,7 @@ use Rosetta\Registry;
  *
  *  - jobs(id, queue, payload, attempts, reserved_at, available_at, created_at)
  *    with UTC `timestamp` columns instead of Laravel PHP's integer columns;
- *  - a worker claims a job with an optimistic UPDATE guarded by `attempts`,
+ *  - PHP claims a job with an optimistic UPDATE guarded by `attempts`,
  *    and a reservation lapses once reserved_at is older than the lease;
  *  - releasing a job updates its row in place, keeping its attempts.
  */

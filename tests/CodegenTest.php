@@ -196,6 +196,10 @@ class CodegenTest extends BaseTestCase
         return [
             'class name in job' => [['job' => 'App\\Jobs\\DoThing'] + $base, 'needs a "job" name'],
             'unknown consumer' => [['consumer' => 'python'] + $base, 'needs a "consumer"'],
+            'zero Rust tries' => [['consumer' => 'rust', 'options' => ['tries' => 0]] + $base, 'omit "tries"'],
+            'zero Rust errors' => [['consumer' => 'rust', 'options' => ['max_errors' => 0]] + $base, 'omit "max_errors"'],
+            'zero Rust timeout' => [['consumer' => 'rust', 'options' => ['timeout' => 0]] + $base, 'omit "timeout"'],
+            'zero Rust retry window' => [['consumer' => 'rust', 'options' => ['retry_for' => 0]] + $base, 'omit "retry_for"'],
             'camelCase field' => [['data' => ['type' => 'object', 'properties' => ['thingId' => ['type' => 'integer']]]] + $base, 'must be snake_case'],
             'unknown ref' => [['data' => ['type' => 'object', 'properties' => ['x' => ['$ref' => '#/types/Nope']]]] + $base, '"Nope", which isn\'t defined'],
             'union type' => [['data' => ['type' => 'object', 'properties' => ['x' => ['oneOf' => []]]]] + $base, 'unsupported type'],

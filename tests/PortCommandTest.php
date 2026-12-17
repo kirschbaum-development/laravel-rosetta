@@ -10,6 +10,7 @@ use Rosetta\Contracts\PortableJob;
 use Rosetta\Tests\Fixtures\Handlers\ProcessThingHandler;
 use Rosetta\Tests\Fixtures\Jobs\RetryWindow;
 use Rosetta\Tests\Fixtures\Jobs\ScoreContact;
+use Rosetta\Tests\Fixtures\Jobs\SyncContact;
 
 class PortCommandTest extends TestCase
 {
@@ -68,6 +69,16 @@ class PortCommandTest extends TestCase
         $this->assertSame("package jobs\n\n// All lists every job.\nvar All = []any{\n\tScoreContact{},\n}\n", File::get("{$this->dir}/go/jobs/jobs.go"));
     }
 
+    public function test_go_registration_matches_the_entire_job_name(): void
+    {
+        $registry = "{$this->dir}/go/jobs/jobs.go";
+        File::put($registry, "package jobs\n\nvar All = []any{\n\tResyncContact{},\n\tBulkSyncContact{},\n}\n");
+
+        $this->artisan('rosetta:port', ['job' => SyncContact::class, 'app' => "{$this->dir}/go"])->assertSuccessful();
+
+        $this->assertStringContainsString("\n\tSyncContact{},\n", File::get($registry));
+    }
+
     public function test_the_prompt_has_the_job_its_code_and_its_tables(): void
     {
         $this->artisan('rosetta:port', ['job' => ScoreContact::class, 'app' => "{$this->dir}/go"])->assertSuccessful();
@@ -79,7 +90,7 @@ class PortCommandTest extends TestCase
         $this->assertStringContainsString('"contact_id": 42', $prompt);
         $this->assertStringContainsString('"weight": 1.5', $prompt);
         $this->assertStringContainsString('AGENTS.md` first', $prompt);
-        $this->assertStringContainsString('**Port `failed()`** into a `Failed(ctx context.Context, err error)` method', $prompt);
+        $this->assertStringContainsString('**Port `failed()`** into a `Failed(ctx context.Context, err error) error` method', $prompt);
         $this->assertStringContainsString('**Keep the PHP job\'s `handle()` and `failed()`**', $prompt);
         $this->assertStringNotContainsString('Remove the PHP job', $prompt);
         $this->assertStringContainsString('in whole seconds (`Y-m-d H:i:s`)', $prompt);
@@ -144,6 +155,9 @@ class PortCommandTest extends TestCase
         $go = File::get("{$this->dir}/go/jobs/score_contact.go");
         $this->assertStringContainsString("func (v *ScoreContact) UnmarshalJSON(data []byte) error {\n\ttype plain ScoreContact\n\tp := plain{Weight: 1.5}\n", $go);
         $this->assertStringNotContainsString('func (v *Address) UnmarshalJSON', $go, 'Address has no default but null.');
+
+        $this->artisan('rosetta:port', ['job' => SyncContact::class, 'app' => "{$this->dir}/go"])->assertSuccessful();
+        $this->assertStringContainsString('Tags: []any{}', File::get("{$this->dir}/go/jobs/sync_contact.go"));
 
         // Rust: serde's default functions, which Queueable reads.
         $rust = File::get("{$this->dir}/rust/src/jobs/score_contact.rs");

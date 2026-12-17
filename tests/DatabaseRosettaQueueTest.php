@@ -2,8 +2,11 @@
 
 namespace Rosetta\Tests;
 
+use Illuminate\Queue\Events\JobFailed;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Event;
 use Illuminate\Support\Facades\Queue;
+use Rosetta\Exceptions\InvalidPayloadException;
 use Rosetta\JobDefinition;
 use Rosetta\Payload;
 use Rosetta\Queue\DatabaseRosettaQueue;
@@ -94,6 +97,22 @@ class DatabaseRosettaQueueTest extends TestCase
         $this->assertSame(2, $job->attempts());
         $stale->delete();
         $this->assertSame(1, DB::table('jobs')->count(), 'the stale worker no longer owns the job');
+    }
+
+    public function test_native_unique_jobs_cannot_silently_run_without_lock_settlement(): void
+    {
+        Event::fake([JobFailed::class]);
+        $payload = Payload::make('things.process', ['thing_id' => 42, 'tags' => []]);
+        $raw = json_decode($payload->encode(), true);
+        $raw['unique'] = ['id' => '42', 'owner' => 'native-worker', 'ttl' => 60000000000];
+        $this->queue()->pushRaw(json_encode($raw), 'things');
+
+        $this->queue()->pop('things')->fire();
+
+        Event::assertDispatched(JobFailed::class, fn (JobFailed $event) => $event->exception instanceof InvalidPayloadException
+            && str_contains($event->exception->getMessage(), 'unique job lock'));
+        $this->assertSame([], ProcessThingHandler::$handled);
+        $this->assertSame([], ProcessThingHandler::$failed);
     }
 
     public function test_a_worker_processes_go_and_rust_rows(): void

@@ -369,8 +369,17 @@ final class ForeignWorker
      */
     private static function attempts(string $name, string $output): array
     {
+        // Go's terminal.Elapsed and Rust's elapsed omit a zero second unit
+        // and only pair adjacent units: 1m 5s, 2h 15m, or 4d 6h.
+        $minutesOrSeconds = '(?:[1-9]|[1-5][0-9])';
+        $hours = '(?:[1-9]|1[0-9]|2[0-3])';
+        $duration = '(?:[0-9]+\.[0-9]ms|[0-9]+\.[0-9]{2}s'
+            ."|{$minutesOrSeconds}m(?: {$minutesOrSeconds}s)?"
+            ."|{$hours}h(?: {$minutesOrSeconds}m)?"
+            ."|[1-9][0-9]*d(?: {$hours}h)?)";
+        $pattern = '/^(?:[◆▲■●] )?'.preg_quote($name, '/').'(?: ('.implode('|', self::OUTCOMES).'))?  '.$duration.'$/u';
+
         $lines = explode("\n", $output);
-        $pattern = '/^(?:\S\s+)?'.preg_quote($name, '/').'(?: ('.implode('|', self::OUTCOMES).'))?  \S+$/u';
         $attempts = [];
 
         foreach ($lines as $i => $line) {

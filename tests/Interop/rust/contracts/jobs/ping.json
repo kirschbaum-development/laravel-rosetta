@@ -1,0 +1,11 @@
+{
+    "job": "interop.ping",
+    "class": "Ping",
+    "consumer": "rust",
+    "options": { "tries": 3, "backoff": [1, 5], "timeout": 30, "retry_for": 120 },
+    "data": {
+        "type": "object",
+        "required": ["run_id"],
+        "properties": { "run_id": { "type": "integer" } }
+    }
+}

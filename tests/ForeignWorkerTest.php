@@ -70,6 +70,29 @@ class ForeignWorkerTest extends TestCase
         ], $run->attempts);
     }
 
+    public function test_a_success_with_a_two_unit_duration_is_reported(): void
+    {
+        $this->worker('long-success')->run(new TallyWords('one two'))->assertSucceeded();
+    }
+
+    public function test_retries_and_failures_with_two_unit_durations_keep_their_errors(): void
+    {
+        $run = $this->worker('long-retry-then-fail')->run(new TallyWords('one two'))->assertFailed('retries exhausted');
+
+        $this->assertSame([
+            ['outcome' => 'retrying', 'error' => 'connection lost'],
+            ['outcome' => 'failed', 'error' => 'retries exhausted'],
+        ], $run->attempts);
+    }
+
+    public function test_log_lines_mentioning_the_job_are_not_attempts(): void
+    {
+        $run = $this->worker('logs-only')->run(new TallyWords('one two'));
+
+        $this->assertSame([], $run->attempts);
+        $this->assertNull($run->outcome());
+    }
+
     public function test_a_job_left_on_the_queue_is_unfinished_and_cleaned_up(): void
     {
         $run = $this->worker('leave')->run(new TallyWords('one two'));

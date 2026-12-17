@@ -39,7 +39,7 @@ final class SqsRosettaQueueTest extends TestCase
 
     public function test_a_delayed_dispatch_uses_the_native_envelope_and_queue_suffix(): void
     {
-        $this->freezeTime();
+        $this->travelTo('2026-12-04 10:00:00.000001');
         $this->aws->append(new Result);
         $id = ProcessThing::dispatch(42, [])->onQueue('go')->delay(1800)->send();
         $send = $this->aws->getLastCommand();
@@ -47,27 +47,35 @@ final class SqsRosettaQueueTest extends TestCase
         $this->assertSame('https://sqs.us-east-1.amazonaws.com/123456789012/go-test', $send['QueueUrl']);
         $this->assertSame(900, $send['DelaySeconds']);
         $envelope = json_decode($send['MessageBody'], true);
-        $this->assertSame(now()->timestamp + 1800, $envelope['available_at']);
+        $this->assertSame(now()->timestamp + 1801, $envelope['available_at']);
         $this->assertSame($id, Payload::decode($envelope['payload'])->id);
 
-        $this->travel(1200)->seconds();
-        $this->aws->append(
-            $this->message($send['MessageBody']),
-            function ($hop) use ($envelope) {
-                $this->assertSame(600, $hop['DelaySeconds']);
-                $this->assertSame(['payload' => $envelope['payload']], json_decode($hop['MessageBody'], true));
+        // The deadline survives intermediate, final and early redeliveries.
+        foreach ([900 => 900, 1200 => 601, 1800 => 1] as $elapsed => $remaining) {
+            $this->travelTo('2026-12-04 10:00:00.000001');
+            $this->travel($elapsed)->seconds();
+            $this->aws->append(
+                $this->message($send['MessageBody']),
+                function ($hop) use ($envelope, $remaining) {
+                    $this->assertSame($remaining, $hop['DelaySeconds']);
+                    $this->assertSame($envelope, json_decode($hop['MessageBody'], true));
 
-                return new Result;
-            },
-            function ($delete) {
-                $this->assertSame('DeleteMessage', $delete->getName());
-                $this->assertSame('receipt', $delete['ReceiptHandle']);
+                    return new Result;
+                },
+                function ($delete) {
+                    $this->assertSame('DeleteMessage', $delete->getName());
+                    $this->assertSame('receipt', $delete['ReceiptHandle']);
 
-                return new Result;
-            },
-            new Result,
-        );
-        $this->assertNull($this->queue->pop('go'));
+                    return new Result;
+                },
+                new Result,
+            );
+            $this->assertNull($this->queue->pop('go'));
+        }
+
+        $this->travel(1)->second();
+        $this->aws->append($this->message($send['MessageBody']));
+        $this->assertSame($id, $this->queue->pop('go')->uuid());
     }
 
     public function test_fifo_preserves_native_group_and_deduplication_metadata_and_rejects_delays(): void

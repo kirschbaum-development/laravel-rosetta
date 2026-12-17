@@ -177,6 +177,10 @@ abstract class RosettaQueue extends Queue implements ClearableQueue, QueueContra
      */
     protected function nowMs(int $plusSeconds = 0): int
     {
-        return (int) now()->getTimestampMs() + $plusSeconds * 1000;
+        // Match the native workers: round deadlines up and eligibility checks down.
+        $now = now();
+        $micros = $now->micro + ($plusSeconds > 0 ? 999 : 0);
+
+        return ($now->getTimestamp() + $plusSeconds) * 1000 + intdiv($micros, 1000);
     }
 }

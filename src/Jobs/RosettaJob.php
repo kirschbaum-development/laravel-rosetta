@@ -140,6 +140,11 @@ abstract class RosettaJob extends Job implements JobContract
 
     protected function hydrate(JobDefinition $definition): PortableJob|array
     {
+        // Only the native worker can settle the producer's cache lock.
+        if (isset($this->decoded->extra['unique'])) {
+            throw new InvalidPayloadException('Rosetta cannot release a native unique job lock. Use the originating framework’s worker and check the lock before redispatching.');
+        }
+
         $data = $this->decoded->dataArray();
 
         return $definition->class !== null ? $definition->class::fromPayload($data) : $data;

@@ -13,70 +13,12 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
-  go:
-    runs-on: ubuntu-latest
-    defaults:
-      run:
-        working-directory: examples/contacts/apps/go
-    steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-go@v5
-        with:
-          go-version-file: examples/contacts/apps/go/go.mod
-          cache-dependency-path: |
-            examples/contacts/apps/go/go.sum
-            tests/Interop/go/go.sum
-      - run: go test -mod=readonly ./...
-      - run: go build -mod=readonly -o "$RUNNER_TEMP/worker-go" .
-      - uses: shivammathur/setup-php@v2
-        with:
-          php-version: '8.5'
-          coverage: none
-      - name: Compile a generated consumer against the native Go framework
-        working-directory: .
-        run: |
-          composer install --no-dev --no-interaction --no-progress --prefer-dist
-          php bin/rosetta generate --config=tests/Interop/go/rosetta.json
-          go -C tests/Interop/go test -mod=readonly ./generated
-      - run: go build -mod=readonly -o "$RUNNER_TEMP/probe-go" .
-        working-directory: tests/Interop/go
-      - uses: actions/upload-artifact@v4
-        with:
-          name: go
-          path: |
-            ${{ runner.temp }}/worker-go
-            ${{ runner.temp }}/probe-go
-          retention-days: 1
-
-  rust:
-    runs-on: ubuntu-latest
-    defaults:
-      run:
-        working-directory: examples/contacts/apps/rust
-    env:
-      CARGO_TARGET_DIR: ${{ github.workspace }}/target
-    steps:
-      - uses: actions/checkout@v4
-      - uses: dtolnay/rust-toolchain@stable
-      - uses: Swatinem/rust-cache@v2
-        with:
-          workspaces: |
-            examples/contacts/apps/rust -> ../../../target
-            tests/Interop/rust -> ../../../target
-      - run: cargo test --locked --release --lib
-      - run: cargo build --locked --release
-      - run: cargo build --locked --release
-        working-directory: tests/Interop/rust
-      - uses: actions/upload-artifact@v4
-        with:
-          name: rust
-          path: |
-            target/release/rust-app
-            target/release/rosetta-interop
-          retention-days: 1
-
   conformance:
-    needs: [go, rust]
+    name: Laravel Rust and Laravel Go ${{ matrix.version }}
+    strategy:
+      fail-fast: false
+      matrix:
+        version: ['0.2.0', '0.3.0', '0.4.0']
     runs-on: ubuntu-latest
     services:
       postgres:
@@ -92,31 +34,72 @@ jobs:
         image: motoserver/moto:5.2.7
         ports: ['5000:5000']
     env:
-      ROSETTA_WORKER_GO: ${{ github.workspace }}/workers/worker-go
-      ROSETTA_WORKER_RUST: ${{ github.workspace }}/workers/rust-app
+      VERSION: ${{ matrix.version }}
+      CARGO_TARGET_DIR: ${{ github.workspace }}/target
+      CARGO_PROFILE_DEV_DEBUG: '0'
+      CARGO_PROFILE_TEST_DEBUG: '0'
+      ROSETTA_WORKER_RUST: ${{ github.workspace }}/target/debug/rust-app
+      ROSETTA_WORKER_GO: ${{ github.workspace }}/worker-go
     steps:
       - uses: actions/checkout@v4
-      - uses: actions/download-artifact@v4
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: actions/setup-go@v5
         with:
-          merge-multiple: true
-          path: workers
-      - run: chmod +x workers/*
-      - run: mv workers/rosetta-interop workers/probe-rust
+          go-version-file: examples/contacts/apps/go/go.mod
+          cache-dependency-path: |
+            examples/contacts/apps/go/go.sum
+            tests/Interop/go/go.sum
       - uses: shivammathur/setup-php@v2
         with:
           php-version: '8.5'
           extensions: redis, pdo_pgsql
           coverage: none
       - run: composer install --no-interaction --no-progress --prefer-dist
+      - name: Select previous releases in both the probes and the contacts app
+        if: matrix.version != '0.4.0'
+        run: |
+          for dir in tests/Interop examples/contacts/apps; do
+            cargo add --manifest-path "$dir/rust/Cargo.toml" "laravel-rust@=$VERSION"
+            go -C "$dir/go" get "go.laravel.com@v$VERSION"
+            go -C "$dir/go" mod tidy
+          done
+      - uses: Swatinem/rust-cache@v2
+        with:
+          key: ${{ matrix.version }}
+          workspaces: |
+            examples/contacts/apps/rust -> ../../../target
+            tests/Interop/rust -> ../../../target
+      - name: Verify resolved framework versions
+        run: |
+          for dir in tests/Interop examples/contacts/apps; do
+            cargo tree --locked --manifest-path "$dir/rust/Cargo.toml" -p laravel-rust --depth 0 | grep -Fx "laravel-rust v$VERSION"
+            test "$(go -C "$dir/go" list -mod=readonly -m go.laravel.com)" = "go.laravel.com v$VERSION"
+          done
+      - name: Compile generated consumers and build the transport probes
+        run: |
+          php bin/rosetta generate --config=tests/Interop/rust/rosetta.json
+          cargo test --locked --manifest-path tests/Interop/rust/Cargo.toml --test consumer
+          cargo build --locked --manifest-path tests/Interop/rust/Cargo.toml
+          cp target/debug/rosetta-interop probe-rust
+          php bin/rosetta generate --config=tests/Interop/go/rosetta.json
+          go -C tests/Interop/go test -mod=readonly ./generated
+          go -C tests/Interop/go build -mod=readonly -o "$PWD/probe-go" .
+      - name: Test and build the contacts workers
+        working-directory: examples/contacts/apps
+        run: |
+          cargo test --locked --manifest-path rust/Cargo.toml --lib
+          cargo build --locked --manifest-path rust/Cargo.toml
+          go -C go test -mod=readonly ./...
+          go -C go build -mod=readonly -o "$ROSETTA_WORKER_GO" .
       - name: Exchange jobs in both directions on Redis, PostgreSQL and SQS
         env:
           REDIS_URL: redis://127.0.0.1:6379
           AWS_ENDPOINT_URL_SQS: http://127.0.0.1:5000
         run: |
-          for lang in go rust; do
+          for lang in rust go; do
             createdb -h 127.0.0.1 -U postgres "interop_${lang}_test"
             export DATABASE_URL="postgres://postgres@127.0.0.1/interop_${lang}_test"
-            export ROSETTA_PROBE="$PWD/workers/probe-$lang"
+            export ROSETTA_PROBE="$PWD/probe-$lang"
             vendor/bin/phpunit tests/Interop/TransportTest.php --fail-on-empty-test-suite
             vendor/bin/phpunit tests/Interop/SqsTransportTest.php --fail-on-empty-test-suite
           done
@@ -128,7 +111,7 @@ jobs:
           done
           DATABASE_URL=postgres://postgres@127.0.0.1/rosetta_go_test "$ROSETTA_WORKER_GO" migrate --force
           DATABASE_URL=postgres://postgres@127.0.0.1/rosetta_rust_test "$ROSETTA_WORKER_RUST" migrate --force
-      - name: Compare PHP, Go and Rust results on success and failure
+      - name: Compare PHP, Laravel Rust and Laravel Go results on success and failure
         working-directory: examples/contacts/apps/php
         run: |
           composer install --no-interaction --no-progress --prefer-dist

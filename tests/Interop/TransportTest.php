@@ -57,6 +57,18 @@ final class TransportTest extends TestCase
         $run('pop');
         $this->assertSame(0, $transport->size($queue));
 
+        // Native database workers changed their locking strategy in 0.3.
+        // A live PHP reservation must be skipped, even if it's first in line.
+        $id = $transport->push('interop.ping', ['run_id' => 43], $queue);
+        $held = $transport->pop($queue);
+        $this->assertSame($id, $held->uuid());
+        $transport->push('interop.ping', ['run_id' => 42], $queue);
+        $run('pop');
+        $this->assertSame(1, $transport->reservedSize($queue));
+        $this->assertTrue($held->renew());
+        $held->delete();
+        $this->assertSame(0, $transport->size($queue));
+
         $run('push');
         $job = $transport->pop($queue);
         $this->assertNotNull($job);

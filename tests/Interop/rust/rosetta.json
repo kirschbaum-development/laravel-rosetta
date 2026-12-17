@@ -1,0 +1,6 @@
+{
+    "contracts": "contracts",
+    "apps": {
+        "rust": { "language": "rust", "path": "tests/generated", "module": "crate::generated" }
+    }
+}

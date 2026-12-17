@@ -104,7 +104,7 @@ class FindDuplicateContactsParityTest extends TestCase
         $worker = $port === 'go' ? ForeignWorker::go(base_path('../go')) : ForeignWorker::rust(base_path('../rust'));
 
         return $worker
-            // In CI, the workers are built once in their own jobs.
+            // CI builds both workers once per framework release.
             ->usingBinary(env('ROSETTA_WORKER_'.strtoupper($port)))
             ->environment([
                 // The CRM's test database, under the name the Go and Rust apps read.

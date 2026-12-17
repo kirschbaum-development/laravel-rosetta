@@ -133,6 +133,15 @@ final class ContractLoader
         $options = $node['options'] ?? [];
         $backoff = $options['backoff'] ?? [];
 
+        if ($app->language === 'rust') {
+            // The job macro rejects zero counts. Zero durations expire immediately.
+            foreach (['tries', 'max_errors', 'timeout', 'retry_for'] as $option) {
+                if (($options[$option] ?? null) === 0) {
+                    throw new ContractException("[{$where}] omit \"{$option}\" or set it to a positive integer for Laravel Rust.");
+                }
+            }
+        }
+
         return new JobSpec(
             job: $name,
             data: $data,

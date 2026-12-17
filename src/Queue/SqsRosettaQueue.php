@@ -55,7 +55,8 @@ class SqsRosettaQueue extends RosettaQueue
             $envelope['group'] = $metadata['group'];
         }
         if ($delay > self::MAX_DELAY) {
-            $envelope['available_at'] = now()->getTimestamp() + $delay;
+            $now = now();
+            $envelope['available_at'] = $now->getTimestamp() + $delay + ($now->micro > 0 ? 1 : 0);
         }
 
         $this->send($this->url($queue), $envelope, $delay, $metadata['deduplication_id'] ?? null);
@@ -115,10 +116,7 @@ class SqsRosettaQueue extends RosettaQueue
                     $body = $envelope['payload'];
                 } elseif (! str_ends_with($url, '.fifo')) {
                     // SQS only delays up to 15 minutes per send. Forward the
-                    // remaining delay before acknowledging this hop.
-                    if ($remaining <= self::MAX_DELAY) {
-                        unset($envelope['available_at']);
-                    }
+                    // original deadline even on the last hop, in case of early delivery.
                     $this->send($url, $envelope, $remaining);
                     $client->deleteMessage(['QueueUrl' => $url, 'ReceiptHandle' => $message['ReceiptHandle']]);
 

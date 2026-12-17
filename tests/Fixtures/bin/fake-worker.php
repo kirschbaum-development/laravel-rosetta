@@ -64,6 +64,23 @@ switch (getenv('FAKE_WORKER_MODE') ?: 'succeed') {
         $consume();
         fwrite(STDERR, "▲ {$name} retrying  3.1ms\ndeadlock detected\n◆ {$name}  9.0ms\n");
         break;
+    case 'long-success':
+        $consume();
+        fwrite(STDERR, "◆ {$name}  \e[2m1m 5s\e[0m\n");
+        break;
+    case 'long-retry-then-fail':
+        $consume();
+        fwrite(STDERR, "▲ {$name} retrying  2h 15m\n  connection lost\n");
+        fwrite(STDERR, "■ {$name} failed  4d 6h\n  retries exhausted\n");
+        break;
+    case 'logs-only':
+        $consume();
+        fwrite(STDERR, "{$name}  started\n");
+        fwrite(STDERR, "{$name} failed  after 1m 5s\n");
+        fwrite(STDERR, "◆ {$name}  2h 15s\n");
+        fwrite(STDERR, "{$name}  1m 5s remaining\n");
+        fwrite(STDERR, "X {$name}  1.25s\n");
+        break;
     case 'leave':
         break;
     case 'crash':

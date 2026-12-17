@@ -105,7 +105,7 @@ Run `php artisan rosetta:list` in PHP to check the queue, local handler and retr
 
 ## Limitations
 
-- Single jobs only. Keep chains, batches, closures, mailables and serialized PHP objects on native queues. Pass IDs instead of models.
+- Single jobs only. Keep [unique jobs](docs/queues.md#portable-format), chains, batches, closures, mailables and serialized PHP objects on native queues. Pass IDs instead of models.
 - Rosetta needs a queue that separate apps can share. [Laravel Cloud managed queues](https://laravel.com/cloud/docs/queues) are provisioned per environment, so Rosetta doesn't support the `cloud` driver. On Laravel Cloud, use [workers](https://laravel.com/cloud/docs/workers) with shared Redis, a shared database or your own SQS queues.
 - No payload encryption or Horizon support for portable queues.
 - PHP workers don't renew reservations. [Set `ROSETTA_RETRY_AFTER` above the effective timeout](docs/queues.md#timeouts-and-retries) to avoid a second worker starting the same job.
@@ -115,4 +115,4 @@ Run `php artisan rosetta:list` in PHP to check the queue, local handler and retr
 
 Run `composer install` and `composer test` with PDO SQLite. Redis tests are opt-in: install PhpRedis and run `ROSETTA_TEST_REDIS_PORT=6379 composer test` against an empty, disposable Redis instance. The host defaults to `127.0.0.1` and the database to `15`; override with `ROSETTA_TEST_REDIS_HOST` and `ROSETTA_TEST_REDIS_DB`.
 
-The default suite uses a stand-in worker. The [interoperability workflow](.github/workflows/interop.yml) checks [both directions](tests/Interop/README.md) on Redis 7, PostgreSQL 17 and emulated SQS (standard and FIFO) with Laravel Go and Laravel Rust 0.2.0, then compares the contacts workers' results.
+The default suite uses a stand-in worker. The [interoperability workflow](.github/workflows/interop.yml) tests **Laravel Rust and Laravel Go at 0.2.0, 0.3.0 and 0.4.0**. For each release it compiles generated handlers, [exchanges jobs in both directions](tests/Interop/README.md) on Redis 7, PostgreSQL 17 and emulated SQS (standard and FIFO), and compares both workers' results and failure handling with PHP.

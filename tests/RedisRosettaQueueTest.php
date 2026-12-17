@@ -82,6 +82,17 @@ class RedisRosettaQueueTest extends TestCase
         $this->assertInstanceOf(RedisRosettaJob::class, $this->queue()->pop('things'));
     }
 
+    public function test_fractional_milliseconds_never_make_a_job_available_early(): void
+    {
+        $this->travelTo('2026-12-04 10:00:00.000001');
+        ProcessThing::dispatch(thingId: 1, tags: [])->delay(30);
+
+        $this->travelTo('2026-12-04 10:00:30.000999');
+        $this->assertNull($this->queue()->pop('things'));
+        $this->travelTo('2026-12-04 10:00:30.001000');
+        $this->assertInstanceOf(RedisRosettaJob::class, $this->queue()->pop('things'));
+    }
+
     public function test_attempts_are_counted_by_the_backend_not_the_payload(): void
     {
         ProcessThing::dispatch(thingId: 1, tags: []);

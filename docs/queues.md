@@ -54,6 +54,8 @@ php artisan migrate
 
 If the Go or Rust app already created a compatible table, skip creation and use its actual table name in both apps. Keep each app's failed-job storage configured separately.
 
+Laravel Rust and Laravel Go 0.3.0 and later changed how workers reserve rows. The table layout is unchanged. Rosetta tests PostgreSQL 17. On other engines, check that your framework and database version support the reservation query (for example, `SKIP LOCKED` on MySQL or `RETURNING` on SQLite).
+
 **Go or Rust `.env`:** configure a named database connection to that same database in the worker app first. Here it is also called `shared`:
 
 ```dotenv
@@ -75,6 +77,8 @@ php artisan queue:work rosetta-database --queue=php
 ```
 
 Changing connections doesn't move pending jobs. Drain the old queue, refresh cached configuration and restart long-running workers when switching.
+
+Use separate queue names for each consumer, even when they share a table. Laravel Rust and Laravel Go database workers can reclaim a reservation after 60 seconds without renewal. A longer `ROSETTA_RETRY_AFTER` in PHP doesn't change their cutoff. Stop the old consumer and let active jobs finish before switching a queue to another worker.
 
 ## Amazon SQS
 
@@ -190,6 +194,8 @@ Instead of PHP's serialized `data.command`, a portable v1 job stores a stable na
 {"version":1,"id":"01a25108-7c3e-7b52-9f1d-2e6a0c4b8d71","job":"find-duplicate-contacts","data":{"run_id":42},"dispatched_at":1796645100}
 ```
 
-Redis uses `queues:{go}` for ready IDs, `:payloads` and `:attempts` hashes, `:delayed` and `:reserved` sorted sets, and `:notify` for blocking workers. Database claims use `attempts` to guard concurrent updates; release updates the row in place.
+Redis uses `queues:{go}` for ready IDs, `:payloads` and `:attempts` hashes, `:delayed` and `:reserved` sorted sets, and `:notify` for blocking workers. PHP guards database claims with `attempts`; release updates the row in place.
+
+**Unique jobs:** Laravel Rust and Laravel Go 0.4.0 can attach a `unique` lock to a job. Keep those jobs on a queue consumed by the originating framework. Rosetta can't release its cache lock. A PHP worker fails the job before calling the handler; if this happens, check the lock in the originating app before dispatching again.
 
 Rosetta rejects unsupported envelope versions. When upgrading Go or Rust, check the [captured payloads](../tests/Fixtures/payloads) against fresh samples and run a real dispatch in each direction you use. Version your own breaking changes separately, with a new job name and a handler for old messages until they drain.

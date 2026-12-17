@@ -38,7 +38,7 @@ final class PortPrompt
 
         $handle = $go ? '`Handle(ctx)`' : 'its `handle(self)` method';
         $failed = $go
-            ? 'a `Failed(ctx context.Context, err error)` method on the struct; Laravel Go calls it when the job fails for good'
+            ? 'a `Failed(ctx context.Context, err error) error` method on the struct; Laravel Go calls it when the job fails for good'
             : 'an `async fn failed(self, error: &laravel::Error)` method in the same `#[job]` impl; Laravel Rust calls it when the job fails for good';
         $stubParts = $go
             ? "the `{$class}` struct, its `JobName()`, and a `Handle` that returns a \"not ported yet\" error"

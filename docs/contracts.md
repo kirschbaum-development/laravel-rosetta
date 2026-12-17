@@ -46,6 +46,8 @@ Define the referenced enum in `contracts/types/Language.json`:
 
 Shared types (objects and string enums) live in `contracts/types/*.json` and are referenced as `#/types/Name`. Use unique PascalCase type names. Retry options include `tries`, `backoff` (seconds or a list of seconds), `timeout`, `retry_for` (both in seconds) and `max_errors`.
 
+For a Laravel Rust consumer, omit `tries`, `max_errors`, `timeout` and `retry_for` to use the worker's defaults, or set each to a positive integer. A backoff of zero is valid.
+
 **Supported schema:**
 - `object` with `properties` and `required`
 - `string`, and string `enum`s

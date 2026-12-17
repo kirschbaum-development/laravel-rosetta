@@ -148,7 +148,7 @@ final class TargetApp
 
         $contents = (string) file_get_contents($file);
 
-        if (str_contains($contents, "{$name}{}")) {
+        if (preg_match('/(?:^\h*|[,{]\h*)'.preg_quote($name, '/').'\{\}\h*[,}]/m', $contents)) {
             return true;
         }
 
@@ -317,7 +317,7 @@ final class TargetApp
             is_int($default) => (string) $default,
             is_float($default) => json_encode($default, JSON_PRESERVE_ZERO_FRACTION),
             is_string($default) => json_encode($default, JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE).($language === 'rust' ? '.to_owned()' : ''),
-            $default === [] && $language === 'rust' => 'serde_json::json!([])',
+            $default === [] => $language === 'rust' ? 'serde_json::json!([])' : '[]any{}',
             default => null,
         };
     }
