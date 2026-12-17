@@ -43,8 +43,6 @@ You'll need PHP 8.3+, Laravel 12 or 13, Composer and a [Laravel Rust or Laravel 
 composer require kirschbaum-development/laravel-rosetta
 ```
 
-**Upgrading from 0.1.0?** Native queue defaults and Amazon SQS require Rosetta 0.2.0 or later. Existing `QUEUE` constants and `->onQueue()` overrides still work.
-
 Point both apps at the same Redis server and `REDIS_DB`. Keep PHP's normal `QUEUE_CONNECTION` for PHP-only jobs. In the Go app set `QUEUE_CONNECTION=redis` and `REDIS_QUEUE=go`. Use a queue dedicated to this consumer: a worker can fail an unrecognized job rather than leave it for another worker.
 
 **2. Make the existing PHP job portable.** In `app/Jobs/FindDuplicateContacts.php`, keep the constructor, `handle()` and `failed()`:
